@@ -94,7 +94,7 @@ services:
   caddy:
     image: caddy:2-alpine
     restart: unless-stopped
-    mem_limit: 32m
+    mem_limit: 64m
     environment:
       API_DOMAIN: ${API_DOMAIN:?}
       PORT: ${PORT:-8081}
@@ -110,6 +110,7 @@ services:
         condition: service_healthy
     networks:
       - backend
+      - edge
     logging: *default-logging
 
   # Monitoring (opt-in): docker compose ... --profile monitoring up -d
@@ -150,6 +151,8 @@ services:
 networks:
   backend:
     driver: bridge
+  edge:
+    external: true # shared with other stacks that Caddy fronts: docker network create edge
 
 volumes:
   mongodb_data:
