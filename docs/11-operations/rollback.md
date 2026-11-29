@@ -54,12 +54,7 @@ Không cần `git checkout`: tag cũ vẫn còn trên Docker Hub (và thường 
 
 ## Dọn image
 
-`deploy.sh` đã chạy `docker image prune -f`, chỉ xoá image không có tag nên các bản đã gắn tag vẫn còn. Giữ 3 tag gần nhất (ổ SSD VPS chỉ 25GB, mỗi image nặng khoảng 900MB), xoá tay tag cũ hơn:
-
-```bash
-docker image ls
-docker image rm <DOCKERHUB_USER>/<IMAGE_NAME>:<tag-cũ-hơn>
-```
+`deploy.sh` xoá image không có tag, rồi giữ 3 tag `X.Y.Z` mới nhất cùng tag đang chạy và xoá các tag cũ hơn (ổ SSD VPS chỉ 25GB, mỗi image nặng khoảng 900MB). Tag đã xoá vẫn còn trên Docker Hub, nên rollback xa hơn chỉ phải kéo lại.
 
 ## Giới hạn
 

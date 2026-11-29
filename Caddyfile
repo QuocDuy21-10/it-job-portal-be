@@ -9,3 +9,8 @@
 		flush_interval -1
 	}
 }
+
+# Combat Chess, another stack on this VPS: its web container joins the external network `edge`.
+chess.duydq.cloud {
+	reverse_proxy chess-web:80
+}

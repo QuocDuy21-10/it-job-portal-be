@@ -84,6 +84,8 @@ Caddy chạy trong compose, cấu hình ở [Caddyfile](../../Caddyfile), tự c
 | WebSocket | Caddy chuyển tiếp mặc định; Socket.IO ở `/notifications` cần |
 | `flush_interval -1` | Stream chat SSE không bị gom đệm |
 
+Caddy này còn phục vụ `chess.duydq.cloud` (một stack khác trên cùng VPS) qua mạng Docker ngoài `edge`: chạy `docker network create edge` một lần **trước** lần deploy đầu có cấu hình này.
+
 DNS của `API_DOMAIN` phải trỏ về VPS và cổng 80, 443 mở **trước** khi khởi động Caddy. Chưa kiểm chứng với DNS và chứng chỉ thật.
 
 ### 6. Cập nhật phiên bản
