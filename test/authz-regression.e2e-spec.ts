@@ -1,5 +1,3 @@
-import * as fs from 'fs';
-import * as path from 'path';
 import request from 'supertest';
 import { Types } from 'mongoose';
 import { ERole } from 'src/casl/enums/role.enum';
@@ -10,6 +8,7 @@ import { ENotificationType } from 'src/notifications/enums/notification-type.enu
 import { createTestApp, TestApp } from './utils/test-app';
 import { resetState } from './utils/reset';
 import { login, seedWorld, World } from './utils/fixtures';
+import { tinyImage } from './utils/images';
 
 // Regression tests for docs/qa-authz-test-report-2026-11-20.md.
 describe('Authorization QA regressions 2026-11-20 (e2e)', () => {
@@ -174,11 +173,10 @@ describe('Authorization QA regressions 2026-11-20 (e2e)', () => {
   });
 
   describe('BUG-09: image upload', () => {
-    // PNG signature padded past IMAGE_SIGNATURE_BYTES; content checks only read the header.
-    const png = Buffer.concat([
-      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-      Buffer.alloc(32),
-    ]);
+    let png: Buffer;
+    beforeAll(async () => {
+      png = await tinyImage('png');
+    });
 
     it('accepts a PNG sent in the `file` field', async () => {
       const res = await request(t.server)
@@ -188,9 +186,10 @@ describe('Authorization QA regressions 2026-11-20 (e2e)', () => {
         .attach('file', png, { filename: 'avatar.png', contentType: 'image/png' })
         .expect(201);
 
+      // Avatars are re-encoded as JPEG so the CV PDF export can read them.
       const fileName: string = res.body.data.fileName;
-      expect(fileName).toMatch(/\.png$/);
-      fs.rmSync(path.join(process.cwd(), 'public', 'images', 'avatar', fileName), { force: true });
+      expect(fileName).toMatch(/\.jpg$/);
+      expect(t.storage.has('media', `images/avatar/${fileName}`)).toBe(true);
     });
 
     it('rejects an unknown upload field with 400 instead of 500', async () => {

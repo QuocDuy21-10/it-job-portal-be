@@ -18,10 +18,17 @@ export class UploadAuthGuard implements CanActivate {
   canActivate(context: ExecutionContext): boolean {
     const request = context.switchToHttp().getRequest<{
       headers: Record<string, string>;
+      body?: { folderType?: unknown };
       user?: { role?: ERole };
     }>();
 
-    const rawFolder = getUploadFolderType(request.headers);
+    // The intent endpoint takes the folder from the JSON body, so the body must win over the header;
+    // multipart bodies are not parsed yet when guards run, and those use the header.
+    const bodyFolder = request.body?.folderType;
+    const rawFolder =
+      typeof bodyFolder === 'string'
+        ? bodyFolder.toLowerCase()
+        : getUploadFolderType(request.headers);
 
     if (!rawFolder || !ALLOWED_FOLDER_TYPES.includes(rawFolder)) {
       throw new BadRequestException(

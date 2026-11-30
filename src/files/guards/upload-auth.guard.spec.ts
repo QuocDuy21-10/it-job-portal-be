@@ -93,6 +93,38 @@ describe('UploadAuthGuard', () => {
     });
   });
 
+  describe('JSON upload intents', () => {
+    const contextWith = (request: object): ExecutionContext =>
+      ({ switchToHttp: () => ({ getRequest: () => request }) }) as unknown as ExecutionContext;
+
+    it('checks the folder in the body, which is what the service uses, over the header', () => {
+      const ctx = contextWith({
+        headers: { 'x-folder-type': 'avatar' },
+        body: { folderType: 'banner' },
+        user: { role: ERole.HR },
+      });
+      expect(() => guard.canActivate(ctx)).toThrow(ForbiddenException);
+    });
+
+    it('allows an intent that names an allowed folder in the body only', () => {
+      const ctx = contextWith({
+        headers: {},
+        body: { folderType: 'company' },
+        user: { role: ERole.HR },
+      });
+      expect(guard.canActivate(ctx)).toBe(true);
+    });
+
+    it('still reads the header for multipart uploads, whose body is not parsed yet', () => {
+      const ctx = contextWith({
+        headers: { 'x-folder-type': 'avatar' },
+        body: undefined,
+        user: { role: ERole.HR },
+      });
+      expect(guard.canActivate(ctx)).toBe(true);
+    });
+  });
+
   describe('role-restricted folder (banner)', () => {
     it('allows only SUPER_ADMIN', () => {
       expect(guard.canActivate(buildContext('banner', ERole.SUPER_ADMIN))).toBe(true);

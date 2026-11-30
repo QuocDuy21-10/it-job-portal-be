@@ -1,13 +1,9 @@
-import * as fs from 'fs';
-import * as path from 'path';
 import request from 'supertest';
 import { login, seedWorld, World } from './utils/fixtures';
 import { resetState } from './utils/reset';
 import { createTestApp, TestApp } from './utils/test-app';
+import { tinyImage } from './utils/images';
 
-// "RIFF" + 4 size bytes + "WEBP": enough for the upload signature check.
-const WEBP = Buffer.from('524946460000000057454250', 'hex');
-const COMPANY_DIR = path.join(process.cwd(), 'public', 'images', 'company');
 const COMPANIES = '/api/v1/companies';
 
 describe('Company profile fields (e2e)', () => {
@@ -15,11 +11,12 @@ describe('Company profile fields (e2e)', () => {
   let world: World;
   const token = {} as Record<'hrA' | 'admin', string>;
   const auth = (key: keyof typeof token) => ({ Authorization: `Bearer ${token[key]}` });
-  const uploaded: string[] = [];
-  const exists = (name: string) => fs.existsSync(path.join(COMPANY_DIR, name));
+  let webp: Buffer;
+  const exists = (name: string) => t.storage.has('media', `images/company/${name}`);
 
   beforeAll(async () => {
     t = await createTestApp();
+    webp = await tinyImage('webp');
     await resetState(t.app);
     // seedWorld: skill NestJS (alias "nest"), companies A and B, one open job each, hrA on A.
     world = await seedWorld(t);
@@ -29,7 +26,6 @@ describe('Company profile fields (e2e)', () => {
   });
 
   afterAll(async () => {
-    uploaded.forEach(name => fs.rmSync(path.join(COMPANY_DIR, name), { force: true }));
     await t?.close();
   });
 
@@ -38,9 +34,8 @@ describe('Company profile fields (e2e)', () => {
       .post('/api/v1/files/upload')
       .set(auth('hrA'))
       .set('X-Folder-Type', 'company')
-      .attach('file', WEBP, { filename: 'cover.webp', contentType: 'image/webp' })
+      .attach('file', webp, { filename: 'cover.webp', contentType: 'image/webp' })
       .expect(201);
-    uploaded.push(res.body.data.fileName);
     return res.body.data.fileName as string;
   };
 
@@ -68,6 +63,76 @@ describe('Company profile fields (e2e)', () => {
         { type: 'HEALTH_INSURANCE', note: null },
       ],
     });
+  });
+
+  const createIntent = async (bytes: Buffer) => {
+    const res = await request(t.server)
+      .post('/api/v1/files/upload-intents')
+      .set(auth('hrA'))
+      .send({
+        folderType: 'company',
+        purpose: 'cover',
+        contentType: 'image/png',
+        size: bytes.length,
+      })
+      .expect(201);
+    return res.body.data.uploadId as string;
+  };
+  const complete = (uploadId: string, key: keyof typeof token) =>
+    request(t.server).post(`/api/v1/files/upload-intents/${uploadId}/complete`).set(auth(key));
+
+  it('uploads a cover through an intent and attaches it', async () => {
+    const bytes = await tinyImage('png');
+    const uploadId = await createIntent(bytes);
+    t.storage.simulatePut('uploads', `tmp/company/${uploadId}`, bytes);
+
+    const done = await complete(uploadId, 'hrA').expect(201);
+
+    expect(done.body.data.fileName).toMatch(/\.webp$/);
+    expect(exists(done.body.data.fileName)).toBe(true);
+    expect(t.storage.has('uploads', `tmp/company/${uploadId}`)).toBe(false);
+    await complete(uploadId, 'hrA').expect(404);
+  });
+
+  it('will not let another user complete someone else’s upload', async () => {
+    const uploadId = await createIntent(await tinyImage('png'));
+
+    await complete(uploadId, 'admin').expect(404);
+  });
+
+  it('refuses a file that is not an image, and publishes nothing', async () => {
+    const bytes = Buffer.from('<script>alert(1)</script>');
+    const uploadId = await createIntent(bytes);
+    t.storage.simulatePut('uploads', `tmp/company/${uploadId}`, bytes);
+    const published = t.storage.objects.size;
+
+    await complete(uploadId, 'hrA').expect(422);
+
+    expect(t.storage.objects.size).toBe(published - 1);
+  });
+
+  it('keeps HR from attaching a file someone else uploaded', async () => {
+    const res = await request(t.server)
+      .post('/api/v1/files/upload')
+      .set(auth('admin'))
+      .set('X-Folder-Type', 'company')
+      .attach('file', webp, { filename: 'a.webp', contentType: 'image/webp' })
+      .expect(201);
+
+    await request(t.server)
+      .patch(`${COMPANIES}/${world.companyA}`)
+      .set(auth('hrA'))
+      .send({ logo: res.body.data.fileName })
+      .expect(403);
+  });
+
+  it('refuses an intent for a folder the role may not write', async () => {
+    await request(t.server)
+      .post('/api/v1/files/upload-intents')
+      .set(auth('hrA'))
+      .set('X-Folder-Type', 'avatar')
+      .send({ folderType: 'banner', contentType: 'image/png', size: 10 })
+      .expect(403);
   });
 
   it('keeps HR out of another company', async () => {

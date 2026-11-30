@@ -15,12 +15,15 @@ import { CvProfile, CvProfileDocument } from './schemas/cv-profile.schema';
 import { CreateCvProfileDto } from './dto/create-cv-profile.dto';
 import { UpdateCvProfileDto } from './dto/update-cv-profile.dto';
 import { FilesService } from '../files/files.service';
+import { UploadFolderType } from '../files/constants/upload-policy';
 import {
   ProfileIdentitySyncService,
   UserIdentitySnapshot,
 } from 'src/profile-identity/profile-identity-sync.service';
 import { CronLockService } from 'src/redis/cron-lock.service';
 
+// A plain file name: no slashes, and it cannot start with a dot.
+const AVATAR_FILE_NAME = /^[a-zA-Z0-9_-][a-zA-Z0-9._-]*$/;
 const ORPHANED_AVATAR_CLEANUP_CRON = 'cleanup-orphaned-avatars';
 
 export interface CvProfileDraft {
@@ -99,6 +102,11 @@ export class CvProfilesService {
 
     const userIdentity = await this.profileIdentitySyncService.getUserIdentity(userId);
     const existingCv = await this.findByUserId(userId);
+    await this.assertAvatarUsable(
+      createCvProfileDto.personalInfo?.avatar,
+      [existingCv?.personalInfo?.avatar, userIdentity.avatar],
+      userId,
+    );
     const canonicalCvProfileDto = this.buildCanonicalCvProfileDto(
       createCvProfileDto,
       userIdentity,
@@ -118,6 +126,37 @@ export class CvProfilesService {
     await this.cacheManager.del(`chat_ctx:${userId}`);
 
     return result;
+  }
+
+  // Only an avatar the user already has, or one they uploaded through /files, may be saved: the value
+  // is also synced to the account, so anything else could point it at an arbitrary host.
+  private async assertAvatarUsable(
+    avatar: string | undefined,
+    current: Array<string | undefined>,
+    userId: string,
+  ): Promise<void> {
+    if (!avatar) return;
+    // Old records may hold a bare file name, which the API returns as a full URL.
+    const known = current.flatMap(value =>
+      value && !value.startsWith('http') ? [value, this.legacyAvatarUrl(value)] : [value],
+    );
+    if (known.includes(avatar)) return;
+
+    const prefix = this.filesService.buildFileUrl(UploadFolderType.AVATAR, 'x').slice(0, -1);
+    const fileName = avatar.startsWith(prefix) ? avatar.slice(prefix.length) : '';
+    const image = AVATAR_FILE_NAME.test(fileName)
+      ? await this.filesService.headImage(UploadFolderType.AVATAR, fileName)
+      : null;
+    if (image?.owner !== userId) {
+      throw new BadRequestException('Ảnh đại diện không hợp lệ, vui lòng tải ảnh lên lại');
+    }
+  }
+
+  private legacyAvatarUrl(stored: string): string {
+    return this.filesService.buildFileUrl(
+      UploadFolderType.AVATAR,
+      stored.split('/').pop() as string,
+    );
   }
 
   private buildCanonicalCvProfileDto(
@@ -275,8 +314,7 @@ export class CvProfilesService {
 
     // Transform avatar URL if exists and is not already a full URL
     if (cvObject.personalInfo?.avatar && !cvObject.personalInfo.avatar.startsWith('http')) {
-      const fileName = cvObject.personalInfo.avatar.split('/').pop();
-      cvObject.personalInfo.avatar = this.filesService.buildFileUrl('avatar', fileName);
+      cvObject.personalInfo.avatar = this.legacyAvatarUrl(cvObject.personalInfo.avatar);
     }
 
     return cvObject;

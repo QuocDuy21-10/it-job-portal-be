@@ -9,10 +9,13 @@ import { AppModule } from 'src/app.module';
 import { configureApp } from 'src/app.setup';
 import { GeminiService } from 'src/gemini/gemini.service';
 import { GroqService } from 'src/groq/groq.service';
+import { STORAGE_SERVICE } from 'src/files/storage/storage.interface';
+import { InMemoryStorage } from './in-memory-storage';
 
 export interface TestApp {
   app: NestExpressApplication;
   server: any;
+  storage: InMemoryStorage;
   model<T = any>(name: string): Model<T>;
   close(): Promise<void>;
 }
@@ -41,8 +44,11 @@ async function flushQueueDb(): Promise<void> {
 export async function createTestApp(options: { throttle?: boolean } = {}): Promise<TestApp> {
   // Before boot, so BullMQ workers never see keys left by a previous run.
   await flushQueueDb();
+  const storage = new InMemoryStorage();
 
   let builder = Test.createTestingModule({ imports: [AppModule] })
+    .overrideProvider(STORAGE_SERVICE)
+    .useValue(storage)
     .overrideProvider(GeminiService)
     .useValue(inertService())
     .overrideProvider(GroqService)
@@ -75,6 +81,7 @@ export async function createTestApp(options: { throttle?: boolean } = {}): Promi
   return {
     app,
     server: app.getHttpServer(),
+    storage,
     model: <T = any>(name: string) => connection.model<T>(name),
     close: () => app.close(),
   };

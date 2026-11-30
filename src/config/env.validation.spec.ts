@@ -16,6 +16,12 @@ const base = {
   AI_GROQ_MAX_TOP_SKILLS: '5',
   AI_GROQ_MAX_TOP_COMPANIES: '5',
   AI_GROQ_MAX_SUMMARY_CHARS: '400',
+  R2_ACCOUNT_ID: 'acc',
+  R2_ACCESS_KEY_ID: 'key',
+  R2_SECRET_ACCESS_KEY: 'secret',
+  R2_UPLOADS_BUCKET: 'devlink-uploads-dev',
+  R2_MEDIA_BUCKET: 'devlink-media-dev',
+  MEDIA_BASE_URL: 'https://media.example.com',
 };
 
 describe('validateEnv', () => {
@@ -46,6 +52,29 @@ describe('validateEnv', () => {
     );
     expect(() => validateEnv({ ...base, AI_GROQ_MAX_INPUT_TOKENS: 'many' })).toThrow(
       'AI_GROQ_MAX_INPUT_TOKENS',
+    );
+  });
+
+  it('requires the R2 storage settings in every environment', () => {
+    expect(() => validateEnv({ ...base, R2_MEDIA_BUCKET: '', MEDIA_BASE_URL: undefined })).toThrow(
+      'R2_MEDIA_BUCKET, MEDIA_BASE_URL',
+    );
+  });
+
+  it('rejects a MEDIA_BASE_URL that is not a bare http(s) origin', () => {
+    for (const bad of [
+      'media.example.com',
+      'https://media.example.com/',
+      'https://media.example.com/x',
+    ]) {
+      expect(() => validateEnv({ ...base, MEDIA_BASE_URL: bad })).toThrow('MEDIA_BASE_URL');
+    }
+  });
+
+  it('accepts unset image limits but rejects non-positive ones', () => {
+    expect(() => validateEnv({ ...base, IMAGE_PROCESSING_CONCURRENCY: '' })).not.toThrow();
+    expect(() => validateEnv({ ...base, IMAGE_PROCESSING_CONCURRENCY: '0' })).toThrow(
+      'IMAGE_PROCESSING_CONCURRENCY',
     );
   });
 

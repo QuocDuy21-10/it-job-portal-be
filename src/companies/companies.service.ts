@@ -39,6 +39,10 @@ const ORPHANED_LOGO_CLEANUP_CRON = 'cleanup-orphaned-company-logos';
 // Audit fields (admin/HR emails and IDs) are only for SUPER_ADMIN and the company's own HR.
 const PUBLIC_COMPANY_PROJECTION = '-createdBy -updatedBy -deletedBy -isDeleted -deletedAt -__v';
 const COVER_IS_LOGO_MESSAGE = 'Ảnh bìa phải khác logo';
+const LOGO_MISSING_MESSAGE = 'Không tìm thấy logo đã tải lên';
+const COVER_MISSING_MESSAGE = 'Không tìm thấy ảnh bìa đã tải lên';
+
+type CompanyFiles = { logo?: string | null; coverImage?: string | null };
 
 @Injectable()
 export class CompaniesService {
@@ -77,7 +81,8 @@ export class CompaniesService {
       throw new BadRequestException(`Công ty có tên ${createCompanyDto.name} đã tồn tại`);
     }
     await this.assertFileNotTaken(createCompanyDto.logo);
-    await this.assertCoverUsable(createCompanyDto.coverImage, createCompanyDto.logo);
+    await this.assertNewImageUsable(createCompanyDto.logo, null, user, LOGO_MISSING_MESSAGE);
+    await this.assertCoverUsable(createCompanyDto.coverImage, createCompanyDto.logo, user, null);
     const prepared = await this.prepareProfile(createCompanyDto);
 
     const company = await this.companyRepository.create({
@@ -182,6 +187,7 @@ export class CompaniesService {
     await this.assertHrOwnership(company, id, user);
     if (updateCompanyDto.logo !== company?.logo) {
       await this.assertFileNotTaken(updateCompanyDto.logo, id);
+      await this.assertNewImageUsable(updateCompanyDto.logo, company, user, LOGO_MISSING_MESSAGE);
     }
     const logo =
       updateCompanyDto.logo !== undefined ? updateCompanyDto.logo : (company.logo ?? null);
@@ -190,7 +196,7 @@ export class CompaniesService {
         ? updateCompanyDto.coverImage
         : (company.coverImage ?? null);
     if (coverImage !== (company.coverImage ?? null)) {
-      await this.assertCoverUsable(coverImage, logo, id);
+      await this.assertCoverUsable(coverImage, logo, user, company, id);
     } else if (coverImage && coverImage === logo) {
       throw new BadRequestException(COVER_IS_LOGO_MESSAGE);
     }
@@ -259,17 +265,34 @@ export class CompaniesService {
   private async assertCoverUsable(
     cover: string | null | undefined,
     logo: string | null | undefined,
+    user: IUser,
+    company: CompanyFiles | null,
     exceptCompanyId?: string,
   ) {
     if (!cover) return;
     if (cover === logo) {
       throw new BadRequestException(COVER_IS_LOGO_MESSAGE);
     }
-    const files = await this.filesService.listFilesWithAge(UploadFolderType.COMPANY);
-    if (!files.some(file => file.fileName === cover)) {
-      throw new BadRequestException('Không tìm thấy ảnh bìa đã tải lên');
-    }
+    await this.assertNewImageUsable(cover, company, user, COVER_MISSING_MESSAGE);
     await this.assertFileNotTaken(cover, exceptCompanyId);
+  }
+
+  // The file must exist and be the user's own upload, so an HR cannot attach another HR's unsaved file.
+  private async assertNewImageUsable(
+    fileName: string | null | undefined,
+    company: CompanyFiles | null,
+    user: IUser,
+    missingMessage: string,
+  ) {
+    if (!fileName) return;
+    // Moving between this company's logo and cover is allowed: files migrated from disk have no owner.
+    if (fileName === company?.logo || fileName === company?.coverImage) return;
+    await this.filesService.assertOwnedImage(
+      UploadFolderType.COMPANY,
+      fileName,
+      user,
+      missingMessage,
+    );
   }
 
   // Normalizes the tech stack against the skills catalog and checks the benefit list.

@@ -37,19 +37,6 @@ export const UPLOAD_POLICIES: Readonly<Record<UploadFolderType, UploadPolicy>> =
   },
 };
 
-/** Maps MIME type → safe file extension for opaque server-side filenames. */
-export const MIME_TO_EXT: Readonly<Record<string, string>> = {
-  'image/jpeg': '.jpg',
-  'image/jpg': '.jpg',
-  'image/png': '.png',
-  'image/gif': '.gif',
-  'image/webp': '.webp',
-  'application/pdf': '.pdf',
-  'application/msword': '.doc',
-  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': '.docx',
-  'text/plain': '.txt',
-};
-
 /** Flat list of all supported folder type strings, used for quick allowlist checks. */
 export const ALLOWED_FOLDER_TYPES: readonly string[] = Object.values(UploadFolderType);
 

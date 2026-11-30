@@ -37,7 +37,7 @@ describe('Rate limit (e2e)', () => {
     expect(statuses).toContain(429);
   });
 
-  // Every accepted upload is up to 5 MB kept on the VPS disk; the baseline 300/minute let one IP fill it.
+  // Every accepted upload costs image processing and storage; the baseline 300/minute let one IP abuse it.
   it('caps image uploads at 10 per minute per IP', async () => {
     const statuses = (
       await Promise.all(

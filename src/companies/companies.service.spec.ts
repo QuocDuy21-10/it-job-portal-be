@@ -47,7 +47,7 @@ describe('CompaniesService', () => {
     mockFilesService = {
       deleteFile: jest.fn(),
       cleanupOrphanedFiles: jest.fn(),
-      listFilesWithAge: jest.fn().mockResolvedValue([]),
+      assertOwnedImage: jest.fn().mockResolvedValue(undefined),
     } as any;
 
     mockStatisticsCacheService = {
@@ -639,7 +639,6 @@ describe('CompaniesService', () => {
     beforeEach(() => {
       mockCompanyRepository.findById.mockResolvedValue(stored() as any);
       mockCompanyRepository.updateOne.mockResolvedValue({ modifiedCount: 1 } as any);
-      mockFilesService.listFilesWithAge.mockResolvedValue([{ fileName: COVER, ageInMs: 1 }]);
     });
 
     it('stores the catalog labels of the tech stack', async () => {
@@ -691,12 +690,62 @@ describe('CompaniesService', () => {
     });
 
     it('rejects a cover that was never uploaded', async () => {
-      mockFilesService.listFilesWithAge.mockResolvedValue([]);
+      mockFilesService.assertOwnedImage.mockRejectedValue(
+        new BadRequestException('Không tìm thấy ảnh bìa đã tải lên'),
+      );
 
       await expect(service.update(companyId, { coverImage: COVER }, admin)).rejects.toThrow(
         BadRequestException,
       );
+      expect(mockFilesService.assertOwnedImage).toHaveBeenCalledWith(
+        'company',
+        COVER,
+        admin,
+        'Không tìm thấy ảnh bìa đã tải lên',
+      );
       expect(mockCompanyRepository.updateOne).not.toHaveBeenCalled();
+    });
+
+    it('checks a new logo the same way', async () => {
+      mockFilesService.assertOwnedImage.mockRejectedValue(new ForbiddenException('x'));
+
+      await expect(service.update(companyId, { logo: 'theirs.webp' }, admin)).rejects.toThrow(
+        ForbiddenException,
+      );
+      expect(mockFilesService.assertOwnedImage).toHaveBeenCalledWith(
+        'company',
+        'theirs.webp',
+        admin,
+        'Không tìm thấy logo đã tải lên',
+      );
+      expect(mockCompanyRepository.updateOne).not.toHaveBeenCalled();
+    });
+
+    it('does not re-check a file moving between the own logo and cover', async () => {
+      // Files migrated from disk carry no owner metadata, so a re-check would refuse them.
+      await service.update(companyId, { logo: null, coverImage: 'logo.png' }, admin);
+
+      expect(mockFilesService.assertOwnedImage).not.toHaveBeenCalled();
+      expect(mockCompanyRepository.updateOne).toHaveBeenCalled();
+    });
+
+    it('checks the logo on create too', async () => {
+      mockCompanyRepository.existsByName.mockResolvedValue(false);
+      mockFilesService.assertOwnedImage.mockRejectedValue(new BadRequestException('x'));
+
+      await expect(
+        service.create(
+          {
+            name: 'New',
+            address: 'HN',
+            description: 'A new company',
+            website: '',
+            logo: 'gone.webp',
+          },
+          admin,
+        ),
+      ).rejects.toThrow(BadRequestException);
+      expect(mockCompanyRepository.create).not.toHaveBeenCalled();
     });
 
     it('rejects a cover another company uses', async () => {
@@ -808,10 +857,6 @@ describe('CompaniesService', () => {
       mockCompanyRepository.findById.mockResolvedValue(
         stored({ coverImage: 'old-cover.png' }) as any,
       );
-      mockFilesService.listFilesWithAge.mockResolvedValue(
-        [COVER, 'logo.png'].map(fileName => ({ fileName, ageInMs: 1 })),
-      );
-
       await service.update(companyId, dto, admin);
 
       expect(mockFilesService.deleteFile.mock.calls).toEqual([['company', replaced]]);

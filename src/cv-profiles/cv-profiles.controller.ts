@@ -23,11 +23,8 @@ import {
   ApiConsumes,
 } from '@nestjs/swagger';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { diskStorage } from 'multer';
-import * as path from 'path';
-import * as fs from 'fs';
-import { randomUUID } from 'crypto';
-import { MIME_TO_EXT } from '../files/constants/upload-policy';
+import { memoryStorage } from 'multer';
+import { UPLOAD_POLICIES, UploadFolderType } from '../files/constants/upload-policy';
 import { CvProfilesService } from './cv-profiles.service';
 import { CreateCvProfileDto } from './dto/create-cv-profile.dto';
 import { User } from '../utils/decorators/user.decorator';
@@ -58,29 +55,9 @@ export class CvProfilesController {
   @HttpCode(HttpStatus.OK)
   @UseInterceptors(
     FileInterceptor('avatar', {
-      storage: diskStorage({
-        destination: (req, file, cb) => {
-          const uploadPath = path.join(process.cwd(), 'public', 'images', 'avatar');
-          // Ensure directory exists
-          if (!fs.existsSync(uploadPath)) {
-            fs.mkdirSync(uploadPath, { recursive: true });
-          }
-          cb(null, uploadPath);
-        },
-        filename: (req, file, cb) => {
-          // Extension comes from the allowlisted MIME type, never the client filename (x.html would be served as HTML).
-          cb(null, `${randomUUID()}${MIME_TO_EXT[file.mimetype]}`);
-        },
-      }),
-      fileFilter: (req, file, cb) => {
-        const allowedMimeTypes = [
-          'image/jpeg',
-          'image/jpg',
-          'image/png',
-          'image/gif',
-          'image/webp',
-        ];
-        if (!allowedMimeTypes.includes(file.mimetype)) {
+      storage: memoryStorage(),
+      fileFilter: (_req, file, cb) => {
+        if (!UPLOAD_POLICIES[UploadFolderType.AVATAR].allowedMimeTypes.includes(file.mimetype)) {
           cb(
             new BadRequestException('Ảnh đại diện chỉ chấp nhận tệp ảnh (JPEG, PNG, GIF, WEBP)'),
             false,
@@ -89,9 +66,7 @@ export class CvProfilesController {
           cb(null, true);
         }
       },
-      limits: {
-        fileSize: 5 * 1024 * 1024, // 5 MB
-      },
+      limits: { fileSize: UPLOAD_POLICIES[UploadFolderType.AVATAR].maxSizeBytes },
     }),
   )
   @ApiConsumes('multipart/form-data')
@@ -158,7 +133,8 @@ export class CvProfilesController {
             title: 'Senior Full Stack Developer',
             phone: '0123456789',
             email: 'nguyenvana@example.com',
-            avatar: 'http://localhost:8000/images/avatar/profile-1234567890.jpg',
+            avatar:
+              'https://media.devlink.duydq.cloud/images/avatar/3f2b8c1e-0000-4000-8000-000000000000.jpg',
           },
           skills: [],
           experience: [],
@@ -181,29 +157,19 @@ export class CvProfilesController {
     @Body('cvData') cvDataString: string,
     @UploadedFile() avatarFile?: Express.Multer.File,
   ) {
-    let cvData: UpsertCvProfileDto;
-    try {
-      cvData = await this.parseUpsertBody(cvDataString);
-    } catch (error) {
-      // multer already stored the avatar; a rejected body must not leave it on disk.
-      if (avatarFile) await fs.promises.unlink(avatarFile.path).catch(() => undefined);
-      throw error;
-    }
+    const cvData = await this.parseUpsertBody(cvDataString);
 
-    // Process avatar upload if provided
     if (avatarFile) {
-      await this.filesService.assertImageContent(avatarFile);
-      const avatarUrl = this.filesService.processAvatarUpload(avatarFile);
-      cvData.personalInfo = {
-        ...cvData.personalInfo,
-        avatar: avatarUrl,
-      };
+      // Deprecated path kept for one release: new clients upload through /files/upload-intents.
+      const { url } = await this.filesService.storeMultipartImage(
+        avatarFile,
+        UploadFolderType.AVATAR,
+        user,
+      );
+      cvData.personalInfo = { ...cvData.personalInfo, avatar: url };
     }
 
-    // Upsert CV profile
-    const cvProfile = await this.cvProfilesService.upsertCvProfile(user._id, cvData);
-
-    return cvProfile;
+    return this.cvProfilesService.upsertCvProfile(user._id, cvData);
   }
 
   private async parseUpsertBody(cvDataString: string): Promise<UpsertCvProfileDto> {

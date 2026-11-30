@@ -1,6 +1,4 @@
 import request from 'supertest';
-import * as fs from 'fs';
-import * as path from 'path';
 import { Types } from 'mongoose';
 import { EResumeStatus } from 'src/resumes/enums/resume-status.enum';
 import { Resume } from 'src/resumes/schemas/resume.schema';
@@ -253,14 +251,12 @@ describe('Tenant authorization (e2e)', () => {
       expect((own as any).isActive).toBe(true);
     });
 
-    // multer stores the avatar before the handler runs, so a rejected body used to leave the file on disk.
+    // A rejected body must not publish the avatar that came with it.
     it.each([
       ['malformed JSON', '{not json'],
       ['a body that fails validation', JSON.stringify({ personalInfo: { fullName: 42 } })],
-    ])('upsert with %s keeps no avatar file on disk', async (_case, cvData) => {
-      const avatarDir = path.join(process.cwd(), 'public', 'images', 'avatar');
-      const list = () => (fs.existsSync(avatarDir) ? fs.readdirSync(avatarDir) : []);
-      const before = new Set(list());
+    ])('upsert with %s stores no avatar', async (_case, cvData) => {
+      const before = t.storage.objects.size;
 
       await request(t.server)
         .post('/api/v1/cv-profiles/upsert')
@@ -272,7 +268,7 @@ describe('Tenant authorization (e2e)', () => {
         })
         .expect(400);
 
-      expect(list().filter(name => !before.has(name))).toEqual([]);
+      expect(t.storage.objects.size).toBe(before);
     });
   });
 });
