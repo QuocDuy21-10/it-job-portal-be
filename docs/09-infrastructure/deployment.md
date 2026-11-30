@@ -99,6 +99,10 @@ Quy trình đầy đủ (gắn tag image, kiểm tra readiness, điều kiện r
 
 `SIGTERM` từ `docker stop` kích hoạt shutdown hook của Nest nên hàng đợi và kết nối database đóng gọn (`app.enableShutdownHooks()` trong [main.ts](../../src/main.ts)). Quá trình này **có thời gian ngừng** ngắn vì chỉ có một container, và các token trong `CACHE_MANAGER` (đặt lại mật khẩu, hủy xóa tài khoản) mất khi khởi động lại ([data-flow](../02-architecture/data-flow.md#known-limitation-cache_manager-chạy-trong-bộ-nhớ-không-phải-redis)).
 
+### Chuyển ảnh sang Cloudflare R2 (chạy một lần)
+
+Bản backend này cần các biến `R2_*` và `MEDIA_BASE_URL`, và phải copy ảnh cũ sang R2 **trước** khi gắn tag release. Làm đúng thứ tự trong [cloudflare-r2](../07-integrations/cloudflare-r2.md#chạy-trên-production).
+
 ### Nâng cấp Phase 1 (chạy một lần)
 
 Sao lưu MongoDB và hai volume `uploads`, `cv_storage` **trước** (xem [backup-and-recovery](../11-operations/backup-and-recovery.md)).

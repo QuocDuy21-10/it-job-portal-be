@@ -11,7 +11,7 @@ Ký hiệu cột "Bắt buộc": `Boot` = thiếu thì ứng dụng không khở
 | Biến | Bắt buộc | Mặc định | Dùng cho |
 |---|---|---|---|
 | `PORT` | Không | `8081` | Cổng HTTP |
-| `API_DOMAIN` | Production | trống | Tên miền public của API (Caddy dùng để xin chứng chỉ). Backend dựng URL file là `https://<API_DOMAIN>/images/...`; để trống thì dùng `http://localhost:<PORT>` (dev) |
+| `API_DOMAIN` | Production | trống | Tên miền public của API (Caddy dùng để xin chứng chỉ). Script migration ảnh dùng nó để nhận ra URL ảnh cũ `https://<API_DOMAIN>/images/...` (trống thì `http://localhost:<PORT>`) |
 | `NODE_ENV` | Không | `development` | `production` bật cookie `Secure`, tắt Swagger, log JSON, yêu cầu thêm biến |
 | `FE_URL` | Prod | `http://localhost:3000` | Liên kết trong email; danh sách CORS khi không có `CORS_ORIGINS` |
 | `CORS_ORIGINS` | Prod | rơi về `FE_URL` | Danh sách origin cho phép, cách nhau bằng dấu phẩy |
@@ -101,6 +101,23 @@ Thiếu cấu hình SMTP không làm ứng dụng từ chối khởi động nh�
 | `AI_COST_GROQ_PROMPT_USD_PER_1K` | Không | `0` | Đơn giá token đầu vào để ước tính chi phí (mẫu khác: `AI_COST_PROMPT_USD_PER_1K`) |
 | `AI_COST_GROQ_COMPLETION_USD_PER_1K` | Không | `0` | Đơn giá token đầu ra |
 
+## Lưu trữ ảnh (Cloudflare R2)
+
+Cách tạo và giá trị cho từng môi trường: [cloudflare-r2](../07-integrations/cloudflare-r2.md).
+
+| Biến | Bắt buộc | Mặc định | Dùng cho |
+|---|---|---|---|
+| `R2_ACCOUNT_ID` | Boot | không | Dựng endpoint `https://<id>.r2.cloudflarestorage.com` |
+| `R2_ACCESS_KEY_ID` | Boot | không | Khóa truy cập của API token |
+| `R2_SECRET_ACCESS_KEY` | Boot | không | Khóa bí mật của API token |
+| `R2_UPLOADS_BUCKET` | Boot | không | Bucket private nhận file tải lên |
+| `R2_MEDIA_BUCKET` | Boot | không | Bucket public chứa ảnh đã xử lý |
+| `MEDIA_BASE_URL` | Boot | không | Origin public của bucket media, không có `/` ở cuối |
+| `UPLOAD_INTENT_TTL_SECONDS` | Không | `300` | Thời hạn presigned URL và phiên tải lên |
+| `IMAGE_MAX_INPUT_PIXELS` | Không | `17000000` | Số điểm ảnh tối đa của ảnh đầu vào. Gắn với RAM, xem [Cloudflare R2](../07-integrations/cloudflare-r2.md#giới-hạn-ram-khi-xử-lý-ảnh) trước khi tăng |
+| `IMAGE_MAX_DIMENSION` | Không | `8000` | Chiều rộng, chiều cao tối đa |
+| `IMAGE_PROCESSING_CONCURRENCY` | Không | `1` | Số ảnh xử lý đồng thời. Gắn với RAM, xem mục trên trước khi tăng |
+
 ## Ngân sách ngữ cảnh gửi Groq
 
 Bắt buộc ở mọi môi trường: `validateEnv` ([env.validation.ts](../../src/config/env.validation.ts)) dừng boot nếu thiếu hoặc không phải số nguyên dương. Giá trị khuyến nghị nằm trong [ai.constants.ts](../../src/ai/ai.constants.ts).
@@ -141,4 +158,4 @@ Mọi biến tùy chọn; mặc định ở [gemini-quota.constants.ts](../../sr
 
 ## Bí mật cần bảo vệ
 
-`JWT_ACCESS_TOKEN_SECRET`, `JWT_REFRESH_TOKEN_SECRET`, `OTP_SECRET`, `MONGO_INITDB_ROOT_PASSWORD`, `REDIS_PASSWORD`, `SMTP_PASSWORD`, `GOOGLE_CLIENT_SECRET`, `GEMINI_API_KEY`, `GROQ_API_KEY`, `INIT_PASSWORD`, `SENTRY_DSN`. Danh sách trước khi mở production: [production-security-checklist](../08-security/production-security-checklist.md).
+`JWT_ACCESS_TOKEN_SECRET`, `JWT_REFRESH_TOKEN_SECRET`, `OTP_SECRET`, `MONGO_INITDB_ROOT_PASSWORD`, `REDIS_PASSWORD`, `SMTP_PASSWORD`, `GOOGLE_CLIENT_SECRET`, `GEMINI_API_KEY`, `GROQ_API_KEY`, `INIT_PASSWORD`, `SENTRY_DSN`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`. Danh sách trước khi mở production: [production-security-checklist](../08-security/production-security-checklist.md).

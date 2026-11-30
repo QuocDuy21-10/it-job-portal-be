@@ -72,6 +72,7 @@
 ## 07 · Integrations
 
 - [Nhà cung cấp AI](07-integrations/ai-providers.md)
+- [Cloudflare R2 (lưu trữ ảnh)](07-integrations/cloudflare-r2.md)
 - [Email (SMTP)](07-integrations/email-delivery.md)
 - [Google đăng nhập](07-integrations/google-oauth.md)
 - [Nguồn tin tuyển dụng ngoài](07-integrations/job-source-providers.md)
