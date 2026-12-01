@@ -2,7 +2,7 @@ import request from 'supertest';
 import { JwtService } from '@nestjs/jwt';
 import { createTestApp, TestApp } from './utils/test-app';
 import { resetState } from './utils/reset';
-import { createJobBody, login, seedWorld, World } from './utils/fixtures';
+import { createJobBody, login, PASSWORD, seedWorld, World } from './utils/fixtures';
 
 describe('Auth (e2e)', () => {
   let t: TestApp;
@@ -125,5 +125,26 @@ describe('Auth (e2e)', () => {
       .set('Authorization', `Bearer ${c1Token}`)
       .send(createJobBody(world.companyA))
       .expect(403);
+  });
+
+  describe('admin portal login', () => {
+    const adminLogin = (email: string, password = PASSWORD) =>
+      request(t.server).post('/api/v1/auth/admin/login').send({ email, password });
+
+    it.each(['admin', 'hrA'] as const)('issues tokens to %s', async key => {
+      const res = await adminLogin(world.users[key].email).expect(201);
+      expect(res.body.data.access_token).toEqual(expect.any(String));
+      expect([].concat(res.headers['set-cookie'] ?? []).join(';')).toMatch(/refresh_token=/);
+    });
+
+    it('refuses a candidate with 403 and sets no refresh cookie', async () => {
+      const res = await adminLogin(world.users.c2.email).expect(403);
+      expect(res.body.message).toBe('Tài khoản này không có quyền truy cập trang quản trị.');
+      expect([].concat(res.headers['set-cookie'] ?? []).join(';')).not.toMatch(/refresh_token=/);
+    });
+
+    it('a wrong password is still 401', async () => {
+      await adminLogin(world.users.admin.email, 'wrong-password').expect(401);
+    });
   });
 });
