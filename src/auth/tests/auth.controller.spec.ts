@@ -18,6 +18,7 @@ describe('AuthController', () => {
           provide: AuthService,
           useValue: {
             login: jest.fn(),
+            adminLogin: jest.fn(),
             register: jest.fn(),
             verifyEmail: jest.fn(),
             resendCode: jest.fn(),
@@ -73,6 +74,23 @@ describe('AuthController', () => {
       controller.handleLogin(req, res, '127.0.0.1');
 
       expect(authService.login).toHaveBeenCalledWith(req.user, res, '127.0.0.1', 'Unknown Device');
+    });
+  });
+
+  describe('handleAdminLogin', () => {
+    it('should call authService.adminLogin with user, response, ip, and user-agent', () => {
+      const req = makeRequest();
+      const res = makeResponse();
+      authService.adminLogin.mockResolvedValue({} as any);
+
+      controller.handleAdminLogin(req, res, '127.0.0.1');
+
+      expect(authService.adminLogin).toHaveBeenCalledWith(
+        req.user,
+        res,
+        '127.0.0.1',
+        'TestAgent/1.0',
+      );
     });
   });
 

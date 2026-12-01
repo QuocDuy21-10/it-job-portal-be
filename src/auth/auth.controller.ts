@@ -69,6 +69,35 @@ export class AuthController {
   }
 
   @Public()
+  @UseGuards(LocalAuthGuard)
+  @Throttle({ default: { ttl: 300000, limit: 10 } })
+  @ApiOperation({
+    summary: 'Admin portal login',
+    description:
+      'Login to the admin portal with email and password. Only SUPER ADMIN and HR accounts receive tokens; other roles get 403.',
+  })
+  @ApiBody({ type: AuthEmailLoginDto })
+  @ApiResponse({
+    status: HttpStatus.CREATED,
+    description: 'Login successful. Same body as /auth/login.',
+  })
+  @ApiResponse({
+    status: HttpStatus.FORBIDDEN,
+    description: 'The account is not an admin or HR account.',
+  })
+  @Post('/admin/login')
+  @ResponseMessage('Đăng nhập thành công')
+  handleAdminLogin(
+    @Req() req: Request,
+    @Res({ passthrough: true }) response: Response,
+    @Ip() ip: string,
+  ) {
+    const userAgent = req.headers['user-agent'] || 'Unknown Device';
+    const ipAddress = ip || req.ip || 'Unknown IP';
+    return this.authService.adminLogin(req.user as any, response, ipAddress, userAgent);
+  }
+
+  @Public()
   @Throttle({ default: { ttl: 3600000, limit: 5 } })
   @ApiOperation({
     summary: 'Register a new user',

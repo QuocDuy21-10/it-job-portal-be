@@ -16,6 +16,7 @@ Tài khoản chưa xác thực trong 15 phút bị xóa tự động ([users](..
 | Route | Auth | Mô tả |
 |---|---|---|
 | `POST /api/v1/auth/login` | Công khai, xác thực bằng email và mật khẩu | Đăng nhập bằng email và mật khẩu. Trả access token, đặt cookie refresh token |
+| `POST /api/v1/auth/admin/login` | Công khai, xác thực bằng email và mật khẩu; chỉ `SUPER ADMIN`, `HR` | Đăng nhập trang quản trị. Vai trò khác nhận `403` |
 | `POST /api/v1/auth/register` | Công khai | Đăng ký tài khoản `NORMAL USER` và gửi OTP xác thực qua email |
 | `POST /api/v1/auth/verify` | Công khai | Xác thực tài khoản bằng mã OTP |
 | `POST /api/v1/auth/resend-code` | Công khai | Gửi lại mã OTP (chờ 60 giây giữa hai lần) |
@@ -35,7 +36,7 @@ Tài khoản chưa xác thực trong 15 phút bị xóa tự động ([users](..
 
 ## Phản hồi đăng nhập và làm mới
 
-`POST /auth/login`, `POST /auth/google/login` và `GET /auth/refresh` trả (trong `data`), theo [auth-session.service.ts](../../../src/auth/services/auth-session.service.ts):
+`POST /auth/login`, `POST /auth/admin/login`, `POST /auth/google/login` và `GET /auth/refresh` trả (trong `data`), theo [auth-session.service.ts](../../../src/auth/services/auth-session.service.ts):
 
 ```json
 {
@@ -79,6 +80,25 @@ Route auth đều có `ThrottlerGuard`; giới hạn riêng của từng route n
 | Mã | Mô tả |
 |---|---|
 |  | Login successful. Return access token and user information and permissions. |
+
+### `POST /api/v1/auth/admin/login`
+
+Đăng nhập trang quản trị bằng email và mật khẩu. Phản hồi giống `POST /auth/login`
+
+- **Auth:** Công khai, xác thực bằng email và mật khẩu. Chỉ `SUPER ADMIN` và `HR` được cấp token
+- **Handler:** `handleAdminLogin` trong [auth.controller.ts](../../../src/auth/auth.controller.ts)
+- **Mã thành công:** 201, `message` = "Đăng nhập thành công"
+- **Giới hạn tốc độ:** 10 lần mỗi 5 phút
+- **Body:** `{ email, password }`, như `POST /auth/login`
+
+**Phản hồi theo Swagger**
+
+| Mã | Mô tả |
+|---|---|
+| 201 | Login successful. Same body as /auth/login. |
+| 403 | The account is not an admin or HR account. |
+
+Mật khẩu sai vẫn trả `401`. Vai trò chỉ được kiểm tra sau khi mật khẩu đúng, nên `403` không tính vào bộ đếm đăng nhập sai và không tạo phiên hay cookie.
 
 ### `POST /api/v1/auth/register`
 

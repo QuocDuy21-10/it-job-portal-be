@@ -1,3 +1,5 @@
+import { ForbiddenException } from '@nestjs/common';
+import { ERole } from 'src/casl/enums/role.enum';
 import { AuthService } from '../auth.service';
 import { AuthAccountDeletionService } from '../services/auth-account-deletion.service';
 import { AuthCredentialsService } from '../services/auth-credentials.service';
@@ -179,5 +181,30 @@ describe('AuthService facade', () => {
     expect(authAccountDeletionService.cancelAccountDeletionByToken).toHaveBeenCalledWith(
       'magic-token',
     );
+  });
+
+  describe('adminLogin', () => {
+    it.each([ERole.SUPER_ADMIN, ERole.HR])('signs %s in', async role => {
+      const user = makeIUser({ role });
+      const response = makeResponse();
+
+      await service.adminLogin(user, response, '127.0.0.1', 'TestAgent');
+
+      expect(authSessionService.login).toHaveBeenCalledWith(
+        user,
+        response,
+        '127.0.0.1',
+        'TestAgent',
+      );
+    });
+
+    it('refuses a candidate and issues no tokens', async () => {
+      const user = makeIUser({ role: ERole.NORMAL_USER });
+
+      await expect(
+        service.adminLogin(user, makeResponse(), '127.0.0.1', 'TestAgent'),
+      ).rejects.toThrow(ForbiddenException);
+      expect(authSessionService.login).not.toHaveBeenCalled();
+    });
   });
 });
