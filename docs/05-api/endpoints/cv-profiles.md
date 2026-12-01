@@ -21,6 +21,7 @@ Tiền tố `/api/v1/cv-profiles`. Controller: [cv-profiles.controller.ts](../..
 ## Ghi chú
 
 - `POST /cv-profiles/upsert` nhận dữ liệu CV kèm ảnh đại diện (theo Swagger "with Avatar Upload"); dữ liệu được chuẩn hóa về dạng chuẩn rồi tạo hoặc cập nhật, và đồng bộ họ tên, email, ảnh với tài khoản.
+- `personalInfo.avatar` chỉ nhận ảnh đang có của CV hoặc tài khoản, hoặc ảnh người dùng tự tải qua [files](files.md) (`folderType = avatar`); URL khác bị `400`. Field multipart `avatar` còn được nhận trong một bản release cho frontend cũ.
 - Mỗi người một CV. `isActive = false` chặn nộp hồ sơ bằng CV này.
 - `DELETE /cv-profiles/me` xóa thật (không xóa mềm).
 - **Phân trang không đồng nhất:** `GET /cv-profiles` trả `{ data, total, page, limit }`, khác dạng `result` + `meta.pagination` của phần còn lại ([api-overview](../api-overview.md#phân-trang)).
@@ -106,7 +107,7 @@ _Kiểu lồng `PersonalInfoDto`_
 |---|---|---|---|---|
 | `fullName` | string | Có | IsString, MaxLength(100) | 'Nguyễn Văn A' |
 | `title` | string | Không | IsString, MaxLength(100) | 'Senior Full Stack Developer' |
-| `avatar` | string | Không | IsString, MaxLength(500) | 'http://localhost:8000/images/avatar/profile-1234567890.jpg' |
+| `avatar` | string | Không | IsString, MaxLength(500) | 'https://media.devlink.duydq.cloud/images/avatar/<uuid>.jpg' |
 | `phone` | string | Có | IsString, MaxLength(20) | '0123456789' |
 | `email` | string | Không | IsEmail | 'nguyenvana@example.com' |
 | `birthday` | string | Không | IsString | '1995-05-15' |

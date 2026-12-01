@@ -2,72 +2,60 @@
 
 ## Overview
 
-Nhận file tải lên (ảnh đại diện, CV, logo công ty), kiểm tra theo chính sách từng thư mục, lưu trên đĩa và xóa file khi cần. File được phục vụ tĩnh từ thư mục `public/`.
+Nhận ảnh tải lên (ảnh đại diện, logo và ảnh bìa công ty, banner), kiểm tra, tối ưu bằng sharp, lưu trên Cloudflare R2 và xóa khi cần. File CV không thuộc module này ([resumes](resumes.md)).
 
 ## Responsibilities
 
-- Kiểm tra thư mục đích, loại file và dung lượng trước khi ghi.
-- Ghi file vào `public/images/<thư mục>/`.
-- Xóa file, và dọn file mồ côi theo yêu cầu của module khác.
+- Kiểm tra vai trò, loại file và dung lượng theo thư mục.
+- Cấp presigned URL, kiểm tra nội dung thật, resize, xóa metadata, xuất bản ảnh.
+- Kiểm tra ảnh tồn tại và thuộc về người dùng khi module khác gắn ảnh.
+- Xóa ảnh, dọn ảnh mồ côi theo yêu cầu của module khác.
 
 ## Architecture
 
 | Thành phần | File | Vai trò |
 |---|---|---|
-| Controller (2 route, `/api/v1/files`) | [files.controller.ts](../../src/files/files.controller.ts) | `POST upload`, `DELETE remove` |
-| Cấu hình Multer | [multer.config.ts](../../src/files/multer.config.ts) | Chọn thư mục, đặt tên file, lọc loại file |
-| Chính sách | [upload-policy.ts](../../src/files/constants/upload-policy.ts) | MIME, đuôi file, dung lượng, vai trò theo thư mục |
-| Guard | [upload-auth.guard.ts](../../src/files/guards/upload-auth.guard.ts) | Đọc header `folder_type`, kiểm tra vai trò |
-| Service | [files.service.ts](../../src/files/files.service.ts) | Xóa file, dọn file mồ côi |
+| Controller | [files.controller.ts](../../src/files/files.controller.ts) | Bốn route `/api/v1/files` |
+| Service | [files.service.ts](../../src/files/files.service.ts) | Điều phối tải lên, xóa, dọn dẹp, kiểm tra chủ sở hữu |
+| Xử lý ảnh | [image-processing.service.ts](../../src/files/image-processing.service.ts) | Kiểm tra và mã hóa lại bằng sharp |
+| Phiên tải lên | [upload-intent.service.ts](../../src/files/upload-intent.service.ts) | Lưu phiên trong Redis |
+| Lưu trữ | [storage.interface.ts](../../src/files/storage/storage.interface.ts), [r2-storage.provider.ts](../../src/files/storage/r2-storage.provider.ts) | Interface `StorageService` và bản R2 (S3 API) |
+| Chính sách | [upload-policy.ts](../../src/files/constants/upload-policy.ts), [image-presets.ts](../../src/files/constants/image-presets.ts) | MIME, dung lượng, vai trò, kích thước đầu ra |
+| Guard | [upload-auth.guard.ts](../../src/files/guards/upload-auth.guard.ts) | Kiểm tra vai trò theo thư mục (body hoặc header) |
+| Multer | [multer.config.ts](../../src/files/multer.config.ts) | Chỉ cho route multipart cũ, giữ file trong bộ nhớ |
+
+Đổi nhà cung cấp lưu trữ: viết một lớp khác thực thi `StorageService` và đổi provider `STORAGE_SERVICE` trong [files.module.ts](../../src/files/files.module.ts).
 
 ## Dependencies
 
-Không import module nghiệp vụ. `companies` và `cv-profiles` import `files`.
+Dùng `REDIS_CLIENT` toàn cục. Không import module nghiệp vụ. `companies`, `site-content` và `cv-profiles` import `files`.
 
 ## Business Rules
 
-Thư mục đích lấy từ header `folder_type` (không phân biệt hoa thường). Giá trị không hợp lệ bị `400`.
-
-| `folder_type` | Loại file | Tối đa | Vai trò được phép |
-|---|---|---|---|
-| `avatar` | jpg, jpeg, png, gif, webp | 5 MB | Mọi người dùng đăng nhập |
-| `cv` | pdf, doc, docx | 5 MB | Mọi người dùng đăng nhập |
-| `resumes` | pdf, doc, docx, txt | 5 MB | Mọi người dùng đăng nhập |
-| `company` | jpg, jpeg, png, gif (không có webp) | 5 MB | Chỉ `HR` và `SUPER ADMIN` (`403` nếu không) |
-| `banner` | jpg, jpeg, png, webp | 5 MB | Chỉ `SUPER ADMIN` (`403` nếu không) |
-
-Nguồn: [upload-policy.ts](../../src/files/constants/upload-policy.ts).
-
-- Đường dẫn ghi: `<thư mục chạy>/public/images/<folder_type>/`.
-- Đuôi file lấy từ bảng MIME khi có, nếu không thì dùng đuôi của tên gốc.
-- `DELETE /files/remove` chỉ `SUPER ADMIN`. Logo HR tải lên rồi không dùng do cron `cleanupOrphanedLogos` dọn (02:00 hằng ngày, file cũ hơn 24 giờ).
+- Bảng thư mục, loại file, vai trò: [API files](../05-api/endpoints/files.md#thư-mục).
+- Client không bao giờ gửi object key.
+- Gắn logo, ảnh bìa: file phải tồn tại và (trừ `SUPER ADMIN`) do chính người đó tải lên. Chuyển file giữa logo và ảnh bìa của cùng công ty không bị kiểm tra lại.
+- Ảnh cũ được xóa sau khi database đã cập nhật; xóa lỗi chỉ ghi log, cron dọn lại.
+- Cron dọn ảnh mồ côi chỉ xóa file cũ hơn 24 giờ và dừng khi database không trả về tham chiếu nào.
 
 ## Data Model
 
-Không có collection. Đường dẫn file được lưu ở field của collection khác (`users.avatar`, `companies.logo`, `resumes.url`, `cvprofiles.personalInfo.avatar`).
-
-## API
-
-`POST /files/upload`, `DELETE /files/remove`. Chi tiết ở `05-api/endpoints/files.md` (Phase 3).
+Không có collection. Tên file hoặc URL được lưu ở field của collection khác (`users.avatar`, `companies.logo`, `companies.coverImage`, `banners.fileName`, `cvprofiles.personalInfo.avatar`).
 
 ## Error Handling
 
-| Tình huống | Lỗi |
-|---|---|
-| `folder_type` thiếu hoặc sai | `400` kèm danh sách giá trị hợp lệ |
-| Sai loại file | `400` kèm đuôi hợp lệ |
-| Sai vai trò (thư mục `company`) | `403` |
+Xem [bảng mã lỗi](../05-api/endpoints/files.md#tải-ảnh-bằng-upload-intent).
 
 ## Known Limitation
 
-- File lưu trên đĩa cục bộ, không dùng chung giữa nhiều instance, xem [scalability](../02-architecture/scalability.md).
-- Chỉ kiểm tra MIME do client khai báo và đuôi file (theo cấu hình Multer), chưa thấy kiểm tra nội dung thật (magic bytes). Trạng thái: `Chưa xác minh`.
-- Thư mục `public/` nằm trong `.gitignore`, nên file tải lên không thuộc repository.
+- Giới hạn 5 phiên đang mở được đếm rồi mới ghi, nên các request song song có thể vượt nhẹ.
+- Ảnh banner tải lên nhưng không dùng chưa có cron dọn.
+- Bucket R2 không nằm trong bản sao lưu hằng ngày ([cloudflare-r2](../07-integrations/cloudflare-r2.md#sao-lưu)).
 
 ## Testing
 
-2 file test trong `src/files/`.
+Unit test trong `src/files/` (sharp chạy thật), e2e dùng [in-memory-storage.ts](../../test/utils/in-memory-storage.ts). Kiểm tra với R2 thật: `npm run smoke:r2`.
 
 ## Source References
 
-[src/files/](../../src/files/), phục vụ tĩnh ở [app.setup.ts](../../src/app.setup.ts) (`useStaticAssets`).
+[src/files/](../../src/files/). File cũ trên đĩa vẫn được phục vụ bởi `useStaticAssets` ở [app.setup.ts](../../src/app.setup.ts) trong giai đoạn chuyển đổi.

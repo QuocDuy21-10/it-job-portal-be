@@ -40,6 +40,7 @@
     "migrate:job-followers-notified": "ts-node -r tsconfig-paths/register src/databases/migrations/job-followers-notified.ts",
     "migrate:session-indexes": "ts-node -r tsconfig-paths/register src/databases/migrations/session-indexes.ts",
     "migrate:crawl-failures": "ts-node -r tsconfig-paths/register src/databases/migrations/crawl-failures.ts",
+    "migrate:images-to-r2": "ts-node -r tsconfig-paths/register src/databases/migrations/images-to-r2.ts",
     "smoke:r2": "ts-node -r tsconfig-paths/register src/scripts/r2-upload-smoke.ts"
   },
   "dependencies": {
