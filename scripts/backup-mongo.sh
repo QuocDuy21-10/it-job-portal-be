@@ -1,6 +1,7 @@
 #!/bin/sh
 # Back up MongoDB + uploaded files (one timestamp per run), keep 7 days locally, and copy offsite
-# (encrypted rclone remote, kept 30 days) when BACKUP_REMOTE is set. Each run appends one line to backups/backup.log.
+# (encrypted rclone remote, kept 30 days) when BACKUP_REMOTE is set, together with a mirror of the R2 image
+# bucket (scripts/r2-media.sh). Each run appends its result lines to backups/backup.log.
 # Cron (stdout is already in backup.log; stderr adds the error detail):
 #   0 3 * * * BACKUP_REMOTE=gdrive-crypt:job-portal-be /opt/job-portal-be/scripts/backup-mongo.sh >/dev/null 2>>/opt/job-portal-be/backups/backup.log
 # Restore: scripts/restore-mongo.sh <timestamp>. Setup: docs/11-operations/backup-and-recovery.md
@@ -32,5 +33,15 @@ if [ -n "${BACKUP_REMOTE:-}" ]; then
   else
     log "FAIL $TS offsite $BACKUP_REMOTE"
     exit 1
+  fi
+  # Uploaded images live on Cloudflare R2, not in the volumes above: mirror the bucket beside them.
+  if grep -q '^R2_MEDIA_BUCKET=.' .env.production; then
+    MEDIA_REMOTE="${BACKUP_REMOTE%/}-media"
+    if ./scripts/r2-media.sh backup "$MEDIA_REMOTE" >/dev/null; then
+      log "OK $TS media $MEDIA_REMOTE"
+    else
+      log "FAIL $TS media $MEDIA_REMOTE"
+      exit 1
+    fi
   fi
 fi

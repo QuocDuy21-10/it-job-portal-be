@@ -61,7 +61,7 @@ Họ tên, email, điện thoại, địa chỉ, nội dung CV, nội dung chat,
 
 ## Sao lưu
 
-Bản sao lưu MongoDB và thư mục tải lên chứa toàn bộ dữ liệu trên, kể cả của tài khoản đã xóa vào thời điểm sao lưu. Repository không mô tả mã hóa sao lưu hay thời hạn giữ; đặt thuộc nhóm `Future Improvement`.
+Bản sao lưu MongoDB, thư mục tải lên và bản sao bucket ảnh R2 chứa toàn bộ dữ liệu trên, kể cả của tài khoản đã xóa vào thời điểm sao lưu. Ảnh bị xóa khỏi R2 được giữ thêm 30 ngày trong bản sao ([sao lưu](../11-operations/backup-and-recovery.md#ảnh-trên-r2-scriptsr2-mediash)). Repository không mô tả mã hóa sao lưu hay thời hạn giữ; đặt thuộc nhóm `Future Improvement`.
 
 ## Future Improvement
 
