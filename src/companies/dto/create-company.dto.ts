@@ -66,12 +66,12 @@ export class CreateCompanyDto {
   @ApiProperty({ example: 'logo.png', description: 'Logo of company' })
   logo?: string;
 
-  @IsNotEmpty({ message: 'Website là bắt buộc' })
+  @IsOptional()
   @IsString({ message: 'Website phải là chuỗi' })
   @MaxLength(100, { message: 'Website quá dài (tối đa 100 ký tự)' })
   @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
-  @ApiProperty({ example: 'https://google.com', description: 'Website of company' })
-  website: string;
+  @ApiPropertyOptional({ example: 'https://google.com', description: 'Website of company' })
+  website?: string;
 
   @IsOptional()
   @IsNumber({ allowInfinity: false, allowNaN: false }, { message: 'Số lượng nhân viên phải là số' })
