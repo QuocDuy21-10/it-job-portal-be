@@ -1,12 +1,8 @@
-import { HttpException, HttpStatus, Injectable, Logger } from '@nestjs/common';
+import { HttpException, HttpStatus, Injectable } from '@nestjs/common';
 import { MulterModuleOptions, MulterOptionsFactory } from '@nestjs/platform-express';
-import * as fs from 'fs';
-import { diskStorage } from 'multer';
-import * as path from 'path';
-import { randomUUID } from 'crypto';
+import { memoryStorage } from 'multer';
 import {
   ALLOWED_FOLDER_TYPES,
-  MIME_TO_EXT,
   UPLOAD_POLICIES,
   UploadFolderType,
   getUploadFolderType,
@@ -14,48 +10,10 @@ import {
 
 @Injectable()
 export class MulterConfigService implements MulterOptionsFactory {
-  private readonly logger = new Logger(MulterConfigService.name);
-
   createMulterOptions(): MulterModuleOptions {
     return {
-      storage: diskStorage({
-        destination: (req, file, cb) => {
-          // The folder has already been validated by UploadAuthGuard and fileFilter;
-          // validate here again as defense-in-depth before touching the filesystem.
-          const rawFolder = getUploadFolderType(req?.headers);
-
-          if (!rawFolder || !ALLOWED_FOLDER_TYPES.includes(rawFolder)) {
-            return cb(
-              new HttpException(
-                `X-Folder-Type không hợp lệ. Giá trị cho phép: ${ALLOWED_FOLDER_TYPES.join(', ')}`,
-                HttpStatus.BAD_REQUEST,
-              ),
-              '',
-            );
-          }
-
-          const uploadPath = path.join(process.cwd(), 'public', 'images', rawFolder);
-
-          try {
-            fs.mkdirSync(uploadPath, { recursive: true });
-          } catch (err) {
-            this.logger.error(
-              `Failed to create upload directory '${uploadPath}': ${(err as Error).message}`,
-            );
-            return cb(
-              new HttpException('Không thể tạo thư mục tải lên', HttpStatus.INTERNAL_SERVER_ERROR),
-              '',
-            );
-          }
-
-          cb(null, uploadPath);
-        },
-
-        filename: (_req, file, cb) => {
-          const ext = MIME_TO_EXT[file.mimetype] ?? path.extname(file.originalname).toLowerCase();
-          cb(null, `${randomUUID()}${ext}`);
-        },
-      }),
+      // Kept in memory: the bytes go through the image pipeline and are never written to disk.
+      storage: memoryStorage(),
 
       fileFilter: (req, file, cb) => {
         const rawFolder = getUploadFolderType(req?.headers);

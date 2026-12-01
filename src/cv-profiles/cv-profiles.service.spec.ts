@@ -9,7 +9,11 @@ describe('CvProfilesService', () => {
   let model: any;
   let cacheManager: { del: jest.Mock };
   let profileIdentitySyncService: jest.Mocked<ProfileIdentitySyncService>;
-  let filesService: { buildFileUrl: jest.Mock; cleanupOrphanedFiles: jest.Mock };
+  let filesService: {
+    buildFileUrl: jest.Mock;
+    cleanupOrphanedFiles: jest.Mock;
+    headImage: jest.Mock;
+  };
 
   const userId = new mongoose.Types.ObjectId().toString();
   const userIdentity = {
@@ -62,6 +66,7 @@ describe('CvProfilesService', () => {
     filesService = {
       buildFileUrl: jest.fn((folderType: string, fileName: string) => `/${folderType}/${fileName}`),
       cleanupOrphanedFiles: jest.fn(),
+      headImage: jest.fn().mockResolvedValue({ owner: userId }),
     };
 
     service = new CvProfilesService(
@@ -244,7 +249,7 @@ describe('CvProfilesService', () => {
 
     const dto = makeDto({
       fullName: 'New CV Name',
-      avatar: 'https://example.com/new-avatar.jpg',
+      avatar: '/avatar/new-avatar.jpg',
     });
 
     await service.upsertCvProfile(userId, dto);
@@ -254,7 +259,7 @@ describe('CvProfilesService', () => {
       expect.objectContaining({
         personalInfo: expect.objectContaining({
           fullName: 'New CV Name',
-          avatar: 'https://example.com/new-avatar.jpg',
+          avatar: '/avatar/new-avatar.jpg',
           email: 'user@example.com',
           gender: 'Nam',
         }),
@@ -265,7 +270,7 @@ describe('CvProfilesService', () => {
       userId,
       expect.objectContaining({
         fullName: 'New CV Name',
-        avatar: 'https://example.com/new-avatar.jpg',
+        avatar: '/avatar/new-avatar.jpg',
       }),
     );
   });
@@ -288,5 +293,51 @@ describe('CvProfilesService', () => {
     expect(model.findOneAndUpdate.mock.calls[0][1].personalInfo.avatar).toBe(
       'https://example.com/old-avatar.jpg',
     );
+  });
+
+  describe('avatar checks on upsert', () => {
+    const media = (name: string) => `/avatar/${name}`;
+    const existing = (avatar: string) => {
+      model.findOne.mockReturnValue({
+        exec: jest.fn().mockResolvedValue({ personalInfo: { avatar } }),
+      });
+      model.findOneAndUpdate.mockReturnValue({ exec: jest.fn().mockResolvedValue({}) });
+    };
+    const upsert = (avatar: string) => service.upsertCvProfile(userId, makeDto({ avatar }));
+
+    beforeEach(() => existing('https://api.example.com/images/avatar/legacy.jpg'));
+
+    it('accepts a media avatar the user uploaded', async () => {
+      await expect(upsert(media('mine.jpg'))).resolves.toBeDefined();
+      expect(filesService.headImage).toHaveBeenCalledWith('avatar', 'mine.jpg');
+    });
+
+    it('rejects a media avatar that is missing or someone else uploaded', async () => {
+      filesService.headImage.mockResolvedValueOnce({ owner: 'other' });
+      await expect(upsert(media('theirs.jpg'))).rejects.toThrow(BadRequestException);
+      filesService.headImage.mockResolvedValueOnce(null);
+      await expect(upsert(media('gone.jpg'))).rejects.toThrow(BadRequestException);
+      expect(model.findOneAndUpdate).not.toHaveBeenCalled();
+      expect(profileIdentitySyncService.syncUserIdentityFromCv).not.toHaveBeenCalled();
+    });
+
+    it('accepts the stored avatar and the account avatar without a lookup', async () => {
+      await upsert('https://api.example.com/images/avatar/legacy.jpg');
+      await upsert(userIdentity.avatar);
+      expect(filesService.headImage).not.toHaveBeenCalled();
+    });
+
+    it('accepts a stored bare file name sent back as the URL the API returned', async () => {
+      existing('old.jpg');
+      await expect(upsert(media('old.jpg'))).resolves.toBeDefined();
+      expect(filesService.headImage).not.toHaveBeenCalled();
+    });
+
+    it('rejects any other URL, including a path below the avatar folder', async () => {
+      for (const avatar of ['https://evil.example/x.jpg', media('../company/x.webp')]) {
+        await expect(upsert(avatar)).rejects.toThrow(BadRequestException);
+      }
+      expect(filesService.headImage).not.toHaveBeenCalled();
+    });
   });
 });

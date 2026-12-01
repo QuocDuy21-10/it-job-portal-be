@@ -21,6 +21,13 @@ const defaults: Record<string, string> = {
   AI_GROQ_MAX_TOP_SKILLS: '5',
   AI_GROQ_MAX_TOP_COMPANIES: '5',
   AI_GROQ_MAX_SUMMARY_CHARS: '400',
+  // Fake values: e2e swaps R2 for an in-memory storage.
+  R2_ACCOUNT_ID: 'e2e-account',
+  R2_ACCESS_KEY_ID: 'e2e-key',
+  R2_SECRET_ACCESS_KEY: 'e2e-secret',
+  R2_UPLOADS_BUCKET: 'e2e-uploads',
+  R2_MEDIA_BUCKET: 'e2e-media',
+  MEDIA_BASE_URL: 'http://media.e2e.test',
   FE_URL: 'http://localhost:3000',
   CORS_ORIGINS: 'http://localhost:3000',
   LOG_LEVEL: 'silent',

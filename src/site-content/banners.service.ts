@@ -209,12 +209,10 @@ export class BannersService {
   }
 
   private async assertUploaded(names: Array<string | null | undefined>): Promise<void> {
-    const wanted = names.filter((name): name is string => !!name);
-    if (wanted.length === 0) return;
-
-    const files = new Set((await this.filesService.listFilesWithAge(FOLDER)).map(f => f.fileName));
-    if (wanted.some(name => !files.has(name))) {
-      throw new BadRequestException('Không tìm thấy tệp banner đã tải lên');
+    for (const name of names) {
+      if (name && !(await this.filesService.headImage(FOLDER, name))) {
+        throw new BadRequestException('Không tìm thấy tệp banner đã tải lên');
+      }
     }
   }
 

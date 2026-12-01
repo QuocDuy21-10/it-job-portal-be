@@ -1,14 +1,11 @@
-import * as fs from 'fs';
-import * as path from 'path';
 import request from 'supertest';
 import { runBannerSlidesMigration } from 'src/databases/migrations/banner-slides';
 import { Banner } from 'src/site-content/schemas/banner.schema';
 import { createTestApp, TestApp } from './utils/test-app';
 import { resetState } from './utils/reset';
 import { login, seedWorld, World } from './utils/fixtures';
+import { tinyImage } from './utils/images';
 
-const PNG = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex');
-const BANNER_DIR = path.join(process.cwd(), 'public', 'images', 'banner');
 const LEGAL = '/api/v1/site-content/legal/terms/vi';
 const BANNERS = '/api/v1/site-content/banners';
 const BODY = {
@@ -23,10 +20,11 @@ describe('Site content (e2e)', () => {
   let world: World;
   const token = {} as Record<'hrA' | 'admin' | 'c1', string>;
   const auth = (key: keyof typeof token) => ({ Authorization: `Bearer ${token[key]}` });
-  const uploaded: string[] = [];
+  let PNG: Buffer;
 
   beforeAll(async () => {
     t = await createTestApp();
+    PNG = await tinyImage('png');
     await resetState(t.app);
     world = await seedWorld(t);
     for (const key of ['hrA', 'admin', 'c1'] as const) {
@@ -35,7 +33,6 @@ describe('Site content (e2e)', () => {
   });
 
   afterAll(async () => {
-    uploaded.forEach(name => fs.rmSync(path.join(BANNER_DIR, name), { force: true }));
     await t?.close();
   });
 
@@ -46,7 +43,6 @@ describe('Site content (e2e)', () => {
       .set('X-Folder-Type', 'banner')
       .attach('file', PNG, { filename: 'b.png', contentType: 'image/png' })
       .expect(201);
-    uploaded.push(res.body.data.fileName);
     return res.body.data.fileName as string;
   };
   const addBanner = async (extra: Record<string, unknown> = {}) => {
@@ -62,7 +58,7 @@ describe('Site content (e2e)', () => {
     request(t.server).patch(`${BANNERS}/${id}/visibility`).set(auth('admin')).send({ isActive });
   const publicSlides = async () =>
     (await request(t.server).get(`${BANNERS}/public`).expect(200)).body.data;
-  const exists = (name: string) => fs.existsSync(path.join(BANNER_DIR, name));
+  const exists = (name: string) => t.storage.has('media', `images/banner/${name}`);
 
   it.each(['hrA', 'c1'] as const)('%s gets 403 on every admin route', async key => {
     const id = '6720a1b2c3d4e5f6a7b8c9d0';

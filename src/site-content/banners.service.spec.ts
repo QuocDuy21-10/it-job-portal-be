@@ -37,9 +37,7 @@ const setup = () => {
   };
   const files = {
     buildFileUrl: jest.fn((folder: string, name: string) => `https://api/images/${folder}/${name}`),
-    listFilesWithAge: jest
-      .fn()
-      .mockResolvedValue([FILE, MOBILE, NEW_FILE].map(fileName => ({ fileName, ageInMs: 1 }))),
+    headImage: jest.fn().mockResolvedValue({ owner: null }),
     deleteFile: jest.fn().mockResolvedValue(undefined),
   };
   return { service: new BannersService(model as any, files as any), model, files };
@@ -105,7 +103,9 @@ describe('BannersService', () => {
 
     it('refuses a mobile file that was never uploaded', async () => {
       const { service, model, files } = setup();
-      files.listFilesWithAge.mockResolvedValue([{ fileName: FILE, ageInMs: 1 }]);
+      files.headImage.mockImplementation(async (_folder: string, name: string) =>
+        name === FILE ? { owner: null } : null,
+      );
 
       await expect(
         service.create({ name: 'Tết', fileName: FILE, mobileFileName: MOBILE }, USER),

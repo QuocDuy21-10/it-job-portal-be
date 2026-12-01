@@ -6,6 +6,12 @@ const REQUIRED = [
   'JWT_REFRESH_EXPIRES_IN',
   'OTP_SECRET',
   'GEMINI_API_KEY',
+  'R2_ACCOUNT_ID',
+  'R2_ACCESS_KEY_ID',
+  'R2_SECRET_ACCESS_KEY',
+  'R2_UPLOADS_BUCKET',
+  'R2_MEDIA_BUCKET',
+  'MEDIA_BASE_URL',
 ];
 // Read as positive integers by AIService; checked here so a bad value stops boot before anything runs.
 const POSITIVE_INTS = [
@@ -18,6 +24,15 @@ const POSITIVE_INTS = [
   'AI_GROQ_MAX_TOP_COMPANIES',
   'AI_GROQ_MAX_SUMMARY_CHARS',
 ];
+// Optional tuning for image uploads; the files module falls back to its defaults when unset.
+const OPTIONAL_POSITIVE_INTS = [
+  'UPLOAD_INTENT_TTL_SECONDS',
+  'IMAGE_MAX_INPUT_PIXELS',
+  'IMAGE_MAX_DIMENSION',
+  'IMAGE_PROCESSING_CONCURRENCY',
+];
+// Scheme and host only: object keys are appended to it.
+const ORIGIN_PATTERN = /^https?:\/\/[^/?#]+$/i;
 // GOOGLE_CLIENT_ID: without it google-auth-library skips the ID token audience check.
 // TRUST_PROXY: without it the throttler sees every request as coming from the reverse proxy.
 const REQUIRED_IN_PRODUCTION = [
@@ -45,6 +60,17 @@ export function validateEnv(config: Record<string, unknown>): Record<string, unk
   const notPositive = POSITIVE_INTS.filter(key => !(Number.parseInt(String(config[key]), 10) > 0));
   if (notPositive.length > 0) {
     throw new Error(`Must be positive integers: ${notPositive.join(', ')}`);
+  }
+  const badOptional = OPTIONAL_POSITIVE_INTS.filter(
+    key => config[key] && !(Number.parseInt(String(config[key]), 10) > 0),
+  );
+  if (badOptional.length > 0) {
+    throw new Error(`Must be positive integers: ${badOptional.join(', ')}`);
+  }
+  if (!ORIGIN_PATTERN.test(String(config.MEDIA_BASE_URL))) {
+    throw new Error(
+      `MEDIA_BASE_URL must be an origin without a trailing slash, e.g. https://media.example.com (got "${config.MEDIA_BASE_URL}")`,
+    );
   }
   if (isProduction) {
     const weak = SECRETS.filter(key => String(config[key]).length < MIN_SECRET_LENGTH);
