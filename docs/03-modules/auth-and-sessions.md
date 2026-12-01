@@ -57,7 +57,7 @@ Chi tiết từng route: `05-api/endpoints/auth.md` (Phase 3). Giới hạn riê
 
 | Route | Giới hạn `default` |
 |---|---|
-| `POST /auth/login`, `POST /auth/verify`, `POST /auth/google/login` | 10 lần mỗi 5 phút |
+| `POST /auth/login`, `POST /auth/admin/login`, `POST /auth/verify`, `POST /auth/google/login` | 10 lần mỗi 5 phút |
 | `POST /auth/resend-code`, `POST /auth/change-password`, `POST /auth/set-password`, `POST /auth/reset-password`, `POST /auth/account/cancel-deletion`, `POST /auth/account/cancel-deletion-by-token` | 5 lần mỗi 5 phút |
 | `POST /auth/register` | 5 lần mỗi giờ |
 | `DELETE /auth/account` | 3 lần mỗi giờ |
