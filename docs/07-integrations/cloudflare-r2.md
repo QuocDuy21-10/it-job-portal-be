@@ -159,7 +159,7 @@ Giữ volume `uploads` và static serving (`useStaticAssets`) ít nhất 30 ngà
 
 ## Sao lưu
 
-`scripts/backup-mongo.sh` chỉ sao lưu volume trên VPS, **không** sao lưu bucket R2. Sau khi chuyển đổi, ảnh mới không nằm trong bản sao lưu nào. Nên thêm bước đồng bộ bucket media (ví dụ `rclone copy`) vào lịch sao lưu.
+Khi có `BACKUP_REMOTE`, `scripts/backup-mongo.sh` đồng bộ bucket media sang remote mã hóa bằng `scripts/r2-media.sh`; object đã xóa được giữ 30 ngày. Chi tiết và cách khôi phục: [Sao lưu và khôi phục](../11-operations/backup-and-recovery.md#ảnh-trên-r2-scriptsr2-mediash). Bucket uploads chỉ chứa file tạm nên không sao lưu.
 
 ## Xử lý lỗi
 

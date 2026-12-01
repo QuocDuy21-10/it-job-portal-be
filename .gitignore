@@ -12,6 +12,8 @@
 !/scripts/deploy-from-ci.sh
 !/scripts/backup-mongo.sh
 !/scripts/restore-mongo.sh
+!/scripts/r2-media.sh
+!/scripts/r2-media.test.sh
 /public
 /storage
 
