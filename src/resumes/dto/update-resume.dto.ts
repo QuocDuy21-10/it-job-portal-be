@@ -12,6 +12,7 @@ import { EResumeStatus } from '../enums/resume-status.enum';
 import { EResumePriority } from '../enums/resume-priority.enum';
 import { ParsedDataDto } from './parsed-data.dto';
 import { AIAnalysisDto } from './ai-analysis.dto';
+import { IsUndefinable } from 'src/utils/decorators/is-undefinable.decorator';
 
 export class UpdateResumeDto {
   @IsNotEmpty({ message: 'Trạng thái không được để trống' })
@@ -21,7 +22,7 @@ export class UpdateResumeDto {
   })
   @ApiProperty({ example: EResumeStatus.PENDING, description: 'Status of resume' })
   @IsString({ message: 'Trạng thái phải là chuỗi' })
-  @IsOptional()
+  @IsUndefinable()
   status?: string;
 
   // NEW: CV Parser & AI Analysis fields
@@ -36,7 +37,7 @@ export class UpdateResumeDto {
   aiAnalysis?: AIAnalysisDto;
 
   @IsEnum(EResumePriority)
-  @IsOptional()
+  @IsUndefinable()
   priority?: string;
 
   @IsString()
@@ -48,11 +49,11 @@ export class UpdateResumeDto {
   hrNotes?: string;
 
   @IsBoolean()
-  @IsOptional()
+  @IsUndefinable()
   isParsed?: boolean;
 
   @IsBoolean()
-  @IsOptional()
+  @IsUndefinable()
   isAnalyzed?: boolean;
 
   @IsString()
