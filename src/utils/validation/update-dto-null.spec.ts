@@ -29,8 +29,8 @@ const CASES: Array<[Type, string[], string[]]> = [
   ],
   [
     UpdateCompanyDto,
-    ['name', 'address', 'description', 'website'],
-    ['logo', 'numberOfEmployees', 'coverImage', 'industry', 'techStack', 'benefits'],
+    ['name', 'address', 'description'],
+    ['website', 'logo', 'numberOfEmployees', 'coverImage', 'industry', 'techStack', 'benefits'],
   ],
   [UpdateSkillDto, ['label', 'isActive'], ['aliases', 'category', 'description']],
   [UpdateSubscriberDto, ['name', 'skills'], ['location', 'locationCode']],
