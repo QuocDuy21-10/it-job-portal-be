@@ -149,6 +149,7 @@ describe('Company profile fields (e2e)', () => {
     ['an unknown benefit', { benefits: [{ type: 'FREE_CAR' }] }],
     ['a benefit that is not an object', { benefits: [[]] }],
     ['an unknown industry', { industry: 'MINING' }],
+    ['a required field set to null', { name: null }],
     [
       'a cover that was never uploaded',
       { coverImage: '00000000-0000-4000-8000-000000000000.webp' },
