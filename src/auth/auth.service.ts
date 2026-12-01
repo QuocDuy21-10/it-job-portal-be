@@ -14,6 +14,7 @@ import { AuthVerificationService } from './services/auth-verification.service';
 import { AuthSessionService } from './services/auth-session.service';
 import { AuthGoogleService } from './services/auth-google.service';
 import { AuthAccountDeletionService } from './services/auth-account-deletion.service';
+import { assertLoginPortal } from './utils/assert-login-portal.util';
 
 @Injectable()
 export class AuthService {
@@ -50,6 +51,11 @@ export class AuthService {
   }
 
   async login(user: IUser, response: Response, ipAddress: string, userAgent: string) {
+    return this.authSessionService.login(user, response, ipAddress, userAgent);
+  }
+
+  async adminLogin(user: IUser, response: Response, ipAddress: string, userAgent: string) {
+    assertLoginPortal(user, 'admin');
     return this.authSessionService.login(user, response, ipAddress, userAgent);
   }
 
