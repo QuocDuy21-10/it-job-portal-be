@@ -33,7 +33,7 @@
     "id": "semantic-security",
     "category": "semantic",
     "question": "Công việc tìm và vá lỗ hổng bảo mật trong ứng dụng",
-    "relevant": { "nameIncludes": ["Application Security Engineer"] }
+    "relevant": { "nameIncludes": ["Security Engineer"] }
   },
   {
     "id": "semantic-ml",
@@ -139,7 +139,7 @@
     "category": "followup",
     "previousUserMessage": "Tìm việc bảo mật ứng dụng",
     "question": "ở TP.HCM có không?",
-    "relevant": { "nameIncludes": ["Application Security Engineer"], "locationCode": "ho-chi-minh" }
+    "relevant": { "nameIncludes": ["Security Engineer"], "locationCode": "ho-chi-minh" }
   },
 
   {
