@@ -13,6 +13,8 @@ import {
   CompanySnapshotValue,
 } from 'src/companies/company-snapshot.util';
 
+const CHAT_CARD_JOB_SELECT = '_id name company location locationCode skills level salary';
+
 @Injectable()
 export class JobRepository {
   constructor(
@@ -126,7 +128,10 @@ export class JobRepository {
       .exec() as unknown as Job[];
   }
 
-  async findPublicChatCardJobsByIds(jobIds: string[]): Promise<Job[]> {
+  async findPublicChatCardJobsByIds(
+    jobIds: string[],
+    select: string = CHAT_CARD_JOB_SELECT,
+  ): Promise<Job[]> {
     const objectIds = [...new Set(jobIds)]
       .filter(id => mongoose.Types.ObjectId.isValid(id))
       .map(id => new mongoose.Types.ObjectId(id));
@@ -143,7 +148,7 @@ export class JobRepository {
         approvalStatus: EJobApprovalStatus.APPROVED,
         $or: [{ endDate: { $gte: new Date() } }, { endDate: null }],
       })
-      .select('_id name company location locationCode skills level salary')
+      .select(select)
       .lean()
       .exec() as unknown as Job[];
   }

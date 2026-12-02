@@ -1,4 +1,5 @@
 import { JobSearchStats } from './job-search-stats.interface';
+import { JobSearchFilters } from './job-search-filters';
 import {
   BadRequestException,
   ForbiddenException,
@@ -54,6 +55,9 @@ import {
 } from 'src/utils/location-catalog';
 
 const EXPIRED_JOBS_CRON = 'deactivate-expired-jobs';
+// Chat needs the description (excerpts, RAG index) and work form next to the card fields.
+const CHAT_JOB_SELECT =
+  'name company location locationCode skills level salary formOfWork description';
 
 @Injectable()
 export class JobsService {
@@ -336,6 +340,11 @@ export class JobsService {
     return this.jobRepository.findPublicChatCardJobsByIds(uniqueJobIds);
   }
 
+  async findPublicChatJobDetail(jobId: string): Promise<Job | null> {
+    const [job] = await this.jobRepository.findPublicChatCardJobsByIds([jobId], CHAT_JOB_SELECT);
+    return job ?? null;
+  }
+
   async approveJob(id: string, dto: ApproveJobDto, user: IUser) {
     this.jobRepository.validateObjectId(id);
 
@@ -545,32 +554,27 @@ export class JobsService {
   }
 
   async searchJobs(
-    skills?: string[],
-    level?: string,
-    location?: string,
+    filters: JobSearchFilters = {},
     limit: number = 10,
     sortBy: 'newest' | 'salary' = 'newest',
   ): Promise<Job[]> {
-    const filter = await this.buildJobSearchFilter(skills, level, location);
+    const filter = await this.buildJobSearchFilter(filters);
 
     return this.jobRepository.findLean(
       filter,
-      'name company location locationCode skills level salary',
+      CHAT_JOB_SELECT,
       sortBy === 'salary' ? { salary: -1, createdAt: -1 } : { createdAt: -1 },
       limit,
     );
   }
 
-  async getJobSearchStats(
-    skills?: string[],
-    level?: string,
-    location?: string,
-  ): Promise<JobSearchStats> {
-    const filter = await this.buildJobSearchFilter(skills, level, location);
+  async getJobSearchStats(filters: JobSearchFilters = {}): Promise<JobSearchStats> {
+    const filter = await this.buildJobSearchFilter(filters);
     const [total, [topPaid]] = await Promise.all([
       this.jobRepository.countDocuments(filter),
       this.jobRepository.findLean(
-        { ...filter, salary: { $gt: 0 } },
+        // Merge, so a minimum-salary filter survives the "has a salary" condition.
+        { ...filter, salary: { ...filter.salary, $gt: 0 } },
         'name company salary',
         { salary: -1 },
         1,
@@ -602,11 +606,13 @@ export class JobsService {
       .filter((name): name is string => typeof name === 'string' && name.length > 0);
   }
 
-  private async buildJobSearchFilter(
-    skills?: string[],
-    level?: string,
-    location?: string,
-  ): Promise<Record<string, any>> {
+  private async buildJobSearchFilter({
+    skills,
+    level,
+    location,
+    minSalary,
+    formOfWork,
+  }: JobSearchFilters): Promise<Record<string, any>> {
     const filter: Record<string, any> = {
       ...this.buildActiveJobFilter(),
       isDeleted: false,
@@ -619,8 +625,17 @@ export class JobsService {
       }
     }
 
+    // Stored as the EJobLevel value ("Senior"), so it is matched as given.
     if (level) {
-      filter.level = level.toUpperCase();
+      filter.level = level;
+    }
+
+    if (minSalary) {
+      filter.salary = { $gte: minSalary };
+    }
+
+    if (formOfWork) {
+      filter.formOfWork = formOfWork;
     }
 
     if (location) {

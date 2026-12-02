@@ -168,8 +168,8 @@ export class ChatContextService {
 
       promises.push(
         Promise.all([
-          this.jobsService.searchJobs(detectedSkills, undefined, undefined, 10, sortBy),
-          this.jobsService.getJobSearchStats(detectedSkills).catch(err => {
+          this.jobsService.searchJobs({ skills: detectedSkills }, 10, sortBy),
+          this.jobsService.getJobSearchStats({ skills: detectedSkills }).catch(err => {
             this.logger.warn('Error fetching job stats for detected skills:', err);
             return null;
           }),

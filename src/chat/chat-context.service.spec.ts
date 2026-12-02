@@ -62,25 +62,13 @@ describe('ChatContextService.buildQueryAwareContext', () => {
       shown: 2,
       highestSalary: stats.highestSalary,
     });
-    expect(jobsService.searchJobs).toHaveBeenCalledWith(
-      ['Node.js'],
-      undefined,
-      undefined,
-      10,
-      'newest',
-    );
+    expect(jobsService.searchJobs).toHaveBeenCalledWith({ skills: ['Node.js'] }, 10, 'newest');
   });
 
   it('sorts the sample by salary when the question ranks jobs', async () => {
     await service.buildQueryAwareContext('Job Node.js nào có lương cao nhất?', platform);
 
-    expect(jobsService.searchJobs).toHaveBeenCalledWith(
-      ['Node.js'],
-      undefined,
-      undefined,
-      10,
-      'salary',
-    );
+    expect(jobsService.searchJobs).toHaveBeenCalledWith({ skills: ['Node.js'] }, 10, 'salary');
   });
 
   it('still returns the sampled jobs when the stats query fails', async () => {
