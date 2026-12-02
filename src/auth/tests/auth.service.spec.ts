@@ -183,6 +183,18 @@ describe('AuthService facade', () => {
     );
   });
 
+  it.each([ERole.SUPER_ADMIN, ERole.HR])(
+    'login refuses %s on the candidate portal and issues no tokens',
+    async role => {
+      await expect(
+        service.login(makeIUser({ role }), makeResponse(), '127.0.0.1', 'TestAgent'),
+      ).rejects.toThrow(
+        new ForbiddenException('Tài khoản quản trị vui lòng đăng nhập tại trang quản trị.'),
+      );
+      expect(authSessionService.login).not.toHaveBeenCalled();
+    },
+  );
+
   describe('adminLogin', () => {
     it.each([ERole.SUPER_ADMIN, ERole.HR])('signs %s in', async role => {
       const user = makeIUser({ role });
