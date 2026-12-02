@@ -15,7 +15,7 @@ Tài khoản chưa xác thực trong 15 phút bị xóa tự động ([users](..
 
 | Route | Auth | Mô tả |
 |---|---|---|
-| `POST /api/v1/auth/login` | Công khai, xác thực bằng email và mật khẩu | Đăng nhập bằng email và mật khẩu. Trả access token, đặt cookie refresh token |
+| `POST /api/v1/auth/login` | Công khai, xác thực bằng email và mật khẩu | Đăng nhập bằng email và mật khẩu. Trả access token, đặt cookie refresh token. `SUPER ADMIN` và `HR` nhận `403`, phải dùng `/auth/admin/login` |
 | `POST /api/v1/auth/admin/login` | Công khai, xác thực bằng email và mật khẩu; chỉ `SUPER ADMIN`, `HR` | Đăng nhập trang quản trị. Vai trò khác nhận `403` |
 | `POST /api/v1/auth/register` | Công khai | Đăng ký tài khoản `NORMAL USER` và gửi OTP xác thực qua email |
 | `POST /api/v1/auth/verify` | Công khai | Xác thực tài khoản bằng mã OTP |
@@ -99,6 +99,8 @@ Route auth đều có `ThrottlerGuard`; giới hạn riêng của từng route n
 | 403 | The account is not an admin or HR account. |
 
 Mật khẩu sai vẫn trả `401`. Vai trò chỉ được kiểm tra sau khi mật khẩu đúng, nên `403` không tính vào bộ đếm đăng nhập sai và không tạo phiên hay cookie.
+
+Chiều ngược lại cũng áp dụng: `POST /auth/login` và `POST /auth/google/login` trả `403` ("Tài khoản quản trị vui lòng đăng nhập tại trang quản trị.") cho `SUPER ADMIN` và `HR`. Với Google, việc kiểm tra diễn ra trước khi liên kết Google ID hay xóa tài khoản chưa kích hoạt, nên lần thử bị từ chối không thay đổi dữ liệu. Phiên và refresh token đã cấp cho quản trị viên vẫn dùng được.
 
 ### `POST /api/v1/auth/register`
 
