@@ -12,6 +12,7 @@ import { EAuthProvider } from '../enums/auth-provider.enum';
 import { IUser } from 'src/users/user.interface';
 import { UsersService } from 'src/users/users.service';
 import { assertAuthenticatedAccountState } from '../utils/assert-authenticated-account-state.util';
+import { assertLoginPortal } from '../utils/assert-login-portal.util';
 
 @Injectable()
 export class AuthGoogleService {
@@ -37,6 +38,8 @@ export class AuthGoogleService {
       let user = await this.usersService.findUserByGoogleId(googleUser.googleId);
       if (!user) {
         const existingUser = await this.usersService.findUserByEmail(googleUser.email);
+        // Check before linking or deleting, so a refused attempt changes no account.
+        if (existingUser) assertLoginPortal(existingUser, 'candidate');
 
         if (existingUser && existingUser.isActive) {
           await this.usersService.linkGoogleAccount(
@@ -56,6 +59,7 @@ export class AuthGoogleService {
         }
       }
 
+      assertLoginPortal(user, 'candidate');
       assertAuthenticatedAccountState(user);
 
       const userObject: IUser = {
