@@ -42,6 +42,7 @@ describe('CompaniesService', () => {
       findTopHiringCompanies: jest.fn(),
       findFileReferences: jest.fn(),
       findByNameRegex: jest.fn(),
+      findChatCompanies: jest.fn(),
     } as any;
 
     mockFilesService = {
@@ -621,6 +622,69 @@ describe('CompaniesService', () => {
       expect(escapedArg).toContain('\\[');
       expect(escapedArg).toContain('\\.');
       expect(escapedArg).not.toContain('(Company)');
+    });
+  });
+
+  describe('chat company lookups', () => {
+    const row = (name: string) => ({
+      _id: new mongoose.Types.ObjectId(),
+      name,
+      address: 'HCM',
+      description: 'Payments',
+      numberOfEmployees: 500,
+      industry: 'FINTECH_BANKING',
+      techStack: ['Go'],
+      benefits: [{ type: 'REMOTE_HYBRID', note: null }],
+    });
+
+    it('findByName returns industry, size, tech stack and benefits for the prompt', async () => {
+      const momo = row('MoMo');
+      mockCompanyRepository.findByNameRegex.mockResolvedValue([momo] as any);
+      mockCompanyRepository.getJobCountsForCompanies.mockResolvedValue(
+        new Map([[momo._id.toString(), 4]]),
+      );
+
+      await expect(service.findByName('MoMo')).resolves.toEqual([
+        {
+          _id: momo._id.toString(),
+          name: 'MoMo',
+          address: 'HCM',
+          description: 'Payments',
+          jobCount: 4,
+          industry: 'FINTECH_BANKING',
+          numberOfEmployees: 500,
+          techStack: ['Go'],
+          benefits: [{ type: 'REMOTE_HYBRID', note: null }],
+        },
+      ]);
+    });
+
+    it('findChatCompaniesByIds skips invalid ids and loads the rest', async () => {
+      const momo = row('MoMo');
+      mockCompanyRepository.findChatCompanies.mockResolvedValue([momo] as any);
+      mockCompanyRepository.getJobCountsForCompanies.mockResolvedValue(new Map());
+
+      const result = await service.findChatCompaniesByIds([momo._id.toString(), 'not-an-id']);
+
+      expect(mockCompanyRepository.findChatCompanies).toHaveBeenCalledWith(
+        { _id: { $in: [momo._id] } },
+        1,
+      );
+      expect(result.map(company => company.name)).toEqual(['MoMo']);
+    });
+
+    it('findChatCompaniesByIds queries nothing without a valid id', async () => {
+      await expect(service.findChatCompaniesByIds(['bad'])).resolves.toEqual([]);
+      expect(mockCompanyRepository.findChatCompanies).not.toHaveBeenCalled();
+    });
+
+    it('findCompaniesForRagIndex returns full rows without job counts', async () => {
+      const rows = [row('MoMo')];
+      mockCompanyRepository.findChatCompanies.mockResolvedValue(rows as any);
+
+      await expect(service.findCompaniesForRagIndex(1000)).resolves.toBe(rows);
+      expect(mockCompanyRepository.findChatCompanies).toHaveBeenCalledWith({}, 1000);
+      expect(mockCompanyRepository.getJobCountsForCompanies).not.toHaveBeenCalled();
     });
   });
 

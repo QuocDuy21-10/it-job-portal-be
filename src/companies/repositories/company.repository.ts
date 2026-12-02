@@ -11,6 +11,10 @@ import { bulkSoftDelete } from 'src/utils/helpers/bulk-soft-delete.helper';
 import { buildEmbeddedCompanyIdsInCondition } from '../company-snapshot.util';
 import { EJobApprovalStatus } from 'src/jobs/enums/job-approval-status.enum';
 import { TopHiringCompanyDto } from '../dto/top-hiring-company.dto';
+import { ChatCompanyRow } from '../interfaces/chat-company.interface';
+
+const CHAT_COMPANY_SELECT =
+  '_id name address description numberOfEmployees industry techStack benefits';
 
 // Jobs a candidate can apply to right now. Top hiring and every company job count use this one rule.
 export const buildOpenJobMatch = (now = new Date()) => ({
@@ -226,34 +230,19 @@ export class CompanyRepository {
       .filter((name): name is string => Boolean(name));
   }
 
-  async findByNameRegex(
-    escapedName: string,
+  async findByNameRegex(escapedName: string, limit: number): Promise<ChatCompanyRow[]> {
+    return this.findChatCompanies({ name: { $regex: escapedName, $options: 'i' } }, limit);
+  }
+
+  async findChatCompanies(
+    filter: Record<string, unknown>,
     limit: number,
-  ): Promise<
-    Array<{
-      _id: mongoose.Types.ObjectId;
-      name: string;
-      address: string;
-      description: string;
-      website?: string;
-      numberOfEmployees?: number;
-    }>
-  > {
+  ): Promise<ChatCompanyRow[]> {
     return this.companyModel
-      .find({
-        name: { $regex: escapedName, $options: 'i' },
-        isDeleted: { $ne: true },
-      })
-      .select('_id name address description website numberOfEmployees')
+      .find({ ...filter, isDeleted: { $ne: true } })
+      .select(CHAT_COMPANY_SELECT)
       .limit(limit)
       .lean()
-      .exec() as unknown as Array<{
-      _id: mongoose.Types.ObjectId;
-      name: string;
-      address: string;
-      description: string;
-      website?: string;
-      numberOfEmployees?: number;
-    }>;
+      .exec() as unknown as ChatCompanyRow[];
   }
 }
