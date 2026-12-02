@@ -42,6 +42,7 @@ import { ChatQuotaService } from './chat-quota.service';
 import { IChatQuotaReservation, IChatQuotaStatus } from './interfaces/chat-quota-status.interface';
 import { ChatCacheService } from './chat-cache.service';
 import { ChatIdempotencyService } from './chat-idempotency.service';
+import { RAG_FALLBACK_FLAG } from 'src/rag/rag.constants';
 import { userWantsToSaveJob } from './chat-save-intent.util';
 import { DUPLICATE_ANSWER_FLAG, isDuplicateOfPreviousAnswer } from './chat-duplicate-answer.util';
 import { ChatToolActionService } from './chat-tool-action.service';
@@ -656,12 +657,18 @@ export class ChatService {
       jobId: options.jobId,
       allowAiFallback: options.allowAiIntentClassifier,
     });
+    const history = await this.getPromptHistory(session._id.toString());
+    // History is read before this turn is saved, so its last user message is the previous one.
+    const previousUserMessage = [...history]
+      .reverse()
+      .find(item => item.role === EChatMessageRole.USER)?.content;
     let contextCacheHit = false;
     let intentContext = await this.chatCacheService.getContext(
       user,
       intentResult.intent,
       sanitizedMessage,
       options.jobId,
+      previousUserMessage,
     );
 
     if (intentContext) {
@@ -671,6 +678,7 @@ export class ChatService {
         user,
         message: sanitizedMessage,
         jobId: options.jobId,
+        previousUserMessage,
       });
       await this.chatCacheService.setContext(
         user,
@@ -678,10 +686,10 @@ export class ChatService {
         sanitizedMessage,
         intentContext,
         options.jobId,
+        previousUserMessage,
       );
     }
 
-    const history = await this.getPromptHistory(session._id.toString());
     const systemPrompt = this.chatPromptBuilder.buildSystemPrompt(intentContext, session.summary);
     const promptEstimateSource = this.buildPromptEstimateSource(
       systemPrompt,
@@ -695,7 +703,9 @@ export class ChatService {
       userSequence,
       assistantSequence,
       sanitizedMessage,
-      guardrailFlags: guardrail.flags,
+      guardrailFlags: intentContext.queryAware.ragFallback
+        ? [...guardrail.flags, RAG_FALLBACK_FLAG]
+        : guardrail.flags,
       intent: intentResult.intent,
       intentDetectionSource: intentResult.source,
       intentContext,

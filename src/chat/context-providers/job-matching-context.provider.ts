@@ -36,12 +36,7 @@ export class JobMatchingContextProvider {
   }
 
   private async resolveSelectedJob(jobId?: string): Promise<any | null> {
-    if (!jobId) {
-      return null;
-    }
-
-    const [job] = await this.jobsService.findPublicChatCardJobsByIds([jobId]);
-    return job ?? null;
+    return jobId ? this.jobsService.findPublicChatJobDetail(jobId) : null;
   }
 
   private async buildJobMatch(user: UserContext, selectedJob: any | null) {
