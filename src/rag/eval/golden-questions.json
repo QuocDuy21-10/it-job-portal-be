@@ -1,0 +1,200 @@
+[
+  {
+    "id": "semantic-devops",
+    "category": "semantic",
+    "question": "Mình muốn làm về hạ tầng cloud và tự động hoá việc triển khai",
+    "relevant": { "nameIncludes": ["DevOps Engineer"] }
+  },
+  {
+    "id": "semantic-data",
+    "category": "semantic",
+    "question": "Có việc nào xây dựng pipeline dữ liệu phục vụ phân tích không?",
+    "relevant": { "nameIncludes": ["Data Engineer"] }
+  },
+  {
+    "id": "semantic-blockchain",
+    "category": "semantic",
+    "question": "Tôi thích viết smart contract cho các dự án tiền mã hoá",
+    "relevant": { "nameIncludes": ["Blockchain Engineer"] }
+  },
+  {
+    "id": "semantic-qa",
+    "category": "semantic",
+    "question": "Việc viết kiểm thử tự động để đảm bảo chất lượng phần mềm",
+    "relevant": { "nameIncludes": ["QA Automation Engineer"] }
+  },
+  {
+    "id": "semantic-manager",
+    "category": "semantic",
+    "question": "Mình muốn dẫn dắt và phát triển một đội kỹ sư",
+    "relevant": { "nameIncludes": ["Engineering Manager"] }
+  },
+  {
+    "id": "semantic-security",
+    "category": "semantic",
+    "question": "Công việc tìm và vá lỗ hổng bảo mật trong ứng dụng",
+    "relevant": { "nameIncludes": ["Application Security Engineer"] }
+  },
+  {
+    "id": "semantic-ml",
+    "category": "semantic",
+    "question": "Muốn đưa mô hình học máy vào sản phẩm thật",
+    "relevant": { "nameIncludes": ["Machine Learning Engineer"] }
+  },
+  {
+    "id": "semantic-cross-platform",
+    "category": "semantic",
+    "question": "Làm một ứng dụng di động chạy được trên cả hai nền tảng",
+    "relevant": { "nameIncludes": ["Mobile Developer (React Native)"] }
+  },
+  {
+    "id": "semantic-iphone",
+    "category": "semantic",
+    "question": "Phát triển ứng dụng native cho iPhone",
+    "relevant": { "nameIncludes": ["iOS Developer"] }
+  },
+  {
+    "id": "semantic-web-ui",
+    "category": "semantic",
+    "question": "Xây dựng giao diện web nhanh và dễ dùng cho khách hàng",
+    "relevant": { "nameIncludes": ["Frontend Engineer", "Full Stack Developer"] }
+  },
+
+  {
+    "id": "filter-devops-hanoi",
+    "category": "filter",
+    "question": "Việc DevOps ở Hà Nội",
+    "relevant": { "nameIncludes": ["DevOps Engineer"], "locationCode": "ha-noi" }
+  },
+  {
+    "id": "filter-senior-backend-hcm",
+    "category": "filter",
+    "question": "Tìm việc backend senior ở TP.HCM",
+    "relevant": {
+      "nameIncludes": ["Backend Engineer"],
+      "level": "Senior",
+      "locationCode": "ho-chi-minh"
+    }
+  },
+  {
+    "id": "filter-hybrid-frontend",
+    "category": "filter",
+    "question": "Việc frontend làm hybrid",
+    "relevant": { "nameIncludes": ["Frontend Engineer"], "formOfWork": "Hybrid" }
+  },
+  {
+    "id": "filter-salary-60",
+    "category": "filter",
+    "question": "Có job nào lương trên 60 triệu không?",
+    "relevant": { "minSalary": 60000000 }
+  },
+  {
+    "id": "filter-fresher-react",
+    "category": "filter",
+    "question": "Việc React cho fresher",
+    "relevant": { "skillsInclude": ["React"], "level": "Junior" }
+  },
+  {
+    "id": "filter-danang",
+    "category": "filter",
+    "question": "Việc làm IT ở Đà Nẵng",
+    "relevant": { "locationCode": "da-nang" }
+  },
+  {
+    "id": "filter-lead",
+    "category": "filter",
+    "question": "Vị trí lead nào đang tuyển?",
+    "relevant": { "level": "Lead" }
+  },
+  {
+    "id": "filter-java-hanoi-40",
+    "category": "filter",
+    "question": "Java ở Hà Nội lương từ 40 triệu",
+    "relevant": { "skillsInclude": ["Java"], "locationCode": "ha-noi", "minSalary": 40000000 }
+  },
+
+  {
+    "id": "followup-data-hanoi",
+    "category": "followup",
+    "previousUserMessage": "Tìm việc Data Engineer",
+    "question": "còn ở Hà Nội?",
+    "relevant": { "nameIncludes": ["Data Engineer"], "locationCode": "ha-noi" }
+  },
+  {
+    "id": "followup-devops-senior",
+    "category": "followup",
+    "previousUserMessage": "Mình muốn làm DevOps",
+    "question": "có job senior không?",
+    "relevant": { "nameIncludes": ["DevOps Engineer"], "level": "Senior" }
+  },
+  {
+    "id": "followup-android-40",
+    "category": "followup",
+    "previousUserMessage": "Có việc lập trình Android native không?",
+    "question": "trên 40 triệu thì sao?",
+    "relevant": { "nameIncludes": ["Android Developer"], "minSalary": 40000000 }
+  },
+  {
+    "id": "followup-security-hcm",
+    "category": "followup",
+    "previousUserMessage": "Tìm việc bảo mật ứng dụng",
+    "question": "ở TP.HCM có không?",
+    "relevant": { "nameIncludes": ["Application Security Engineer"], "locationCode": "ho-chi-minh" }
+  },
+
+  {
+    "id": "company-ewallet",
+    "category": "company",
+    "question": "Công ty nào làm ví điện tử và thanh toán?",
+    "relevant": { "companyNames": ["MoMo", "VNPAY"] }
+  },
+  {
+    "id": "company-ecommerce",
+    "category": "company",
+    "question": "Doanh nghiệp thương mại điện tử nào đang tuyển?",
+    "relevant": { "companyNames": ["Tiki Corporation", "Shopee Vietnam", "Lazada Vietnam"] }
+  },
+  {
+    "id": "company-blockchain-game",
+    "category": "company",
+    "question": "Công ty làm game blockchain",
+    "relevant": { "companyNames": ["Sky Mavis"] }
+  },
+  {
+    "id": "company-browser",
+    "category": "company",
+    "question": "Công ty phát triển trình duyệt và công cụ tìm kiếm",
+    "relevant": { "companyNames": ["Cốc Cốc"] }
+  },
+  {
+    "id": "company-ride-hailing",
+    "category": "company",
+    "question": "Công ty gọi xe và giao đồ ăn",
+    "relevant": { "companyNames": ["Grab Vietnam", "Be Group"] }
+  },
+
+  {
+    "id": "none-can-tho",
+    "category": "none",
+    "question": "Việc làm ở Cần Thơ",
+    "relevant": { "locationCode": "can-tho" }
+  },
+  {
+    "id": "none-salary-300",
+    "category": "none",
+    "question": "Job lương trên 300 triệu",
+    "relevant": { "minSalary": 300000000 }
+  },
+  {
+    "id": "none-intern",
+    "category": "none",
+    "question": "Có chỗ nào nhận thực tập sinh không?",
+    "relevant": { "level": "Internship" }
+  },
+  {
+    "id": "none-remote",
+    "category": "none",
+    "question": "Việc làm remote",
+    "relevant": { "formOfWork": "Remote" }
+  }
+]
