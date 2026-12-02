@@ -1,4 +1,5 @@
 import { ForbiddenException, UnauthorizedException } from '@nestjs/common';
+import { ERole } from 'src/casl/enums/role.enum';
 import { AuthGoogleService } from '../services/auth-google.service';
 import { AuthSessionService } from '../services/auth-session.service';
 import {
@@ -133,6 +134,45 @@ describe('AuthGoogleService', () => {
       expect(usersService.remove).toHaveBeenCalled();
       expect(usersService.createGoogleUser).toHaveBeenCalledWith(mockGoogleProfile);
       expect(result).toEqual(mockGoogleLoginResult);
+    });
+
+    it.each([ERole.SUPER_ADMIN, ERole.HR])(
+      'refuses %s found by Google ID and issues no tokens',
+      async role => {
+        verifyIdTokenMock.mockResolvedValue(mockGoogleTicket());
+        usersService.findUserByGoogleId.mockResolvedValue(makeGoogleUser({ role }));
+
+        await expect(service.googleLogin('valid-id-token', makeResponse())).rejects.toThrow(
+          new ForbiddenException('Tài khoản quản trị vui lòng đăng nhập tại trang quản trị.'),
+        );
+        expect(authSessionService.login).not.toHaveBeenCalled();
+      },
+    );
+
+    it('refuses an admin account found by email without linking Google to it', async () => {
+      verifyIdTokenMock.mockResolvedValue(mockGoogleTicket());
+      usersService.findUserByGoogleId.mockResolvedValue(null);
+      usersService.findUserByEmail.mockResolvedValue(makeUser({ isActive: true, role: ERole.HR }));
+
+      await expect(service.googleLogin('valid-id-token', makeResponse())).rejects.toThrow(
+        ForbiddenException,
+      );
+      expect(usersService.linkGoogleAccount).not.toHaveBeenCalled();
+      expect(authSessionService.login).not.toHaveBeenCalled();
+    });
+
+    it('does not delete an inactive admin account found by email', async () => {
+      verifyIdTokenMock.mockResolvedValue(mockGoogleTicket());
+      usersService.findUserByGoogleId.mockResolvedValue(null);
+      usersService.findUserByEmail.mockResolvedValue(
+        makeUser({ isActive: false, role: ERole.SUPER_ADMIN }),
+      );
+
+      await expect(service.googleLogin('valid-id-token', makeResponse())).rejects.toThrow(
+        ForbiddenException,
+      );
+      expect(usersService.remove).not.toHaveBeenCalled();
+      expect(usersService.createGoogleUser).not.toHaveBeenCalled();
     });
 
     it('should throw UnauthorizedException when Google rejects the token', async () => {

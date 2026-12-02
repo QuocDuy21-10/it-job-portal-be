@@ -25,6 +25,17 @@ export interface World {
   users: Record<UserKey, { _id: string; email: string }>;
 }
 
+export const USER_ROLES: Record<UserKey, ERole> = {
+  hrA: ERole.HR,
+  hrB: ERole.HR,
+  hrNoCompany: ERole.HR,
+  admin: ERole.SUPER_ADMIN,
+  c1: ERole.NORMAL_USER,
+  c2: ERole.NORMAL_USER,
+};
+
+const emailOf = (key: UserKey) => `${key.toLowerCase()}@e2e.test`;
+
 export async function seedWorld(t: TestApp): Promise<World> {
   await t.model(Skill.name).create({
     label: 'NestJS',
@@ -41,18 +52,17 @@ export async function seedWorld(t: TestApp): Promise<World> {
   const snapshot = (c: any) => ({ _id: c._id, name: c.name, logo: null });
 
   const passwordHash = hashSync(PASSWORD, genSaltSync(4));
-  const userSpecs: Array<[UserKey, ERole, any]> = [
-    ['hrA', ERole.HR, snapshot(companyA)],
-    ['hrB', ERole.HR, snapshot(companyB)],
-    ['hrNoCompany', ERole.HR, undefined],
-    ['admin', ERole.SUPER_ADMIN, undefined],
-    ['c1', ERole.NORMAL_USER, undefined],
-    ['c2', ERole.NORMAL_USER, undefined],
-  ];
+  const companyOf: Partial<Record<UserKey, any>> = {
+    hrA: snapshot(companyA),
+    hrB: snapshot(companyB),
+  };
+  const userSpecs = (Object.keys(USER_ROLES) as UserKey[]).map(
+    key => [key, USER_ROLES[key], companyOf[key]] as const,
+  );
   const created = await t.model(User.name).create(
     userSpecs.map(([key, role, company]) => ({
       name: key,
-      email: `${key.toLowerCase()}@e2e.test`,
+      email: emailOf(key),
       password: passwordHash,
       role,
       company,
@@ -102,11 +112,15 @@ export async function seedWorld(t: TestApp): Promise<World> {
   };
 }
 
+// Admin roles sign in through the admin portal; /auth/login refuses them.
+const isAdminEmail = (email: string) =>
+  (Object.keys(USER_ROLES) as UserKey[]).some(
+    key => emailOf(key) === email && USER_ROLES[key] !== ERole.NORMAL_USER,
+  );
+
 export async function login(server: any, email: string, password = PASSWORD) {
-  const res = await request(server)
-    .post('/api/v1/auth/login')
-    .send({ email, password })
-    .expect(201);
+  const path = isAdminEmail(email) ? '/api/v1/auth/admin/login' : '/api/v1/auth/login';
+  const res = await request(server).post(path).send({ email, password }).expect(201);
   const cookies: string[] = [].concat(res.headers['set-cookie'] ?? []);
   const refreshCookie = cookies.find(c => c.startsWith('refresh_token='))?.split(';')[0];
   return {

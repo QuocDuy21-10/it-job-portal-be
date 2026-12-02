@@ -51,6 +51,7 @@ export class AuthService {
   }
 
   async login(user: IUser, response: Response, ipAddress: string, userAgent: string) {
+    assertLoginPortal(user, 'candidate');
     return this.authSessionService.login(user, response, ipAddress, userAgent);
   }
 
