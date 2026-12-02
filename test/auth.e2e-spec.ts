@@ -146,5 +146,14 @@ describe('Auth (e2e)', () => {
     it('a wrong password is still 401', async () => {
       await adminLogin(world.users.admin.email, 'wrong-password').expect(401);
     });
+
+    it.each(['admin', 'hrA'] as const)('the candidate endpoint refuses %s with 403', async key => {
+      const res = await request(t.server)
+        .post('/api/v1/auth/login')
+        .send({ email: world.users[key].email, password: PASSWORD })
+        .expect(403);
+      expect(res.body.message).toBe('Tài khoản quản trị vui lòng đăng nhập tại trang quản trị.');
+      expect([].concat(res.headers['set-cookie'] ?? []).join(';')).not.toMatch(/refresh_token=/);
+    });
   });
 });
