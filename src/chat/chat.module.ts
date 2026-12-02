@@ -12,6 +12,7 @@ import { UsersModule } from '../users/users.module';
 import { CompaniesModule } from '../companies/companies.module';
 import { SkillsModule } from '../skills/skills.module';
 import { MatchingModule } from '../matching/matching.module';
+import { RagModule } from '../rag/rag.module';
 import { ChatController } from './chat.controller';
 import { ChatService } from './chat.service';
 import { ChatContextService } from './chat-context.service';
@@ -48,6 +49,7 @@ import { JobSearchContextProvider } from './context-providers/job-search-context
     CompaniesModule,
     SkillsModule,
     MatchingModule,
+    RagModule,
   ],
   controllers: [ChatController],
   providers: [
