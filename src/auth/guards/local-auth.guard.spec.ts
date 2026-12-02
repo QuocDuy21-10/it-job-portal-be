@@ -1,5 +1,5 @@
 import { BadRequestException, ExecutionContext } from '@nestjs/common';
-import { LocalAuthGuard } from './local-auth.guard';
+import { AdminLocalAuthGuard, LocalAuthGuard } from './local-auth.guard';
 
 const contextWithBody = (body: unknown): ExecutionContext =>
   ({
@@ -32,4 +32,17 @@ describe('LocalAuthGuard', () => {
       expect(JSON.stringify(error.getResponse())).not.toContain('Secret#123');
     },
   );
+});
+
+describe('AdminLocalAuthGuard', () => {
+  it('marks the request as the admin portal before validating', async () => {
+    const request: Record<string, unknown> = { body: null };
+    const context = {
+      switchToHttp: () => ({ getRequest: () => request }),
+    } as unknown as ExecutionContext;
+
+    await new AdminLocalAuthGuard().canActivate(context).catch(() => undefined);
+
+    expect(request.loginPortal).toBe('admin');
+  });
 });

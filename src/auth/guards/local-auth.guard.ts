@@ -31,3 +31,12 @@ export class LocalAuthGuard extends AuthGuard('local') {
     return (await super.canActivate(context)) as boolean;
   }
 }
+
+/** LocalAuthGuard for the admin portal: LocalStrategy validates the account against it. */
+@Injectable()
+export class AdminLocalAuthGuard extends LocalAuthGuard {
+  async canActivate(context: ExecutionContext): Promise<boolean> {
+    context.switchToHttp().getRequest().loginPortal = 'admin';
+    return super.canActivate(context);
+  }
+}

@@ -1,4 +1,3 @@
-import { ForbiddenException } from '@nestjs/common';
 import { ERole } from 'src/casl/enums/role.enum';
 import { AuthService } from '../auth.service';
 import { AuthAccountDeletionService } from '../services/auth-account-deletion.service';
@@ -97,7 +96,7 @@ describe('AuthService facade', () => {
     const user = makeIUser();
 
     await expect(service.hashPassword('plain')).resolves.toBe('hashed-password');
-    await service.validateUser('test@example.com', 'password');
+    await service.validateUser('test@example.com', 'password', 'admin');
     await service.register(registerDto);
     await service.changePassword(user, changePasswordDto);
     await service.setPassword(user, setPasswordDto);
@@ -108,6 +107,7 @@ describe('AuthService facade', () => {
     expect(authCredentialsService.validateUser).toHaveBeenCalledWith(
       'test@example.com',
       'password',
+      'admin',
     );
     expect(authCredentialsService.register).toHaveBeenCalledWith(registerDto);
     expect(authCredentialsService.changePassword).toHaveBeenCalledWith(user, changePasswordDto);
@@ -183,40 +183,29 @@ describe('AuthService facade', () => {
     );
   });
 
-  it.each([ERole.SUPER_ADMIN, ERole.HR])(
-    'login refuses %s on the candidate portal and issues no tokens',
+  it.each([ERole.SUPER_ADMIN, ERole.HR, ERole.NORMAL_USER])(
+    'login and adminLogin issue tokens to %s: the portal was already checked in validateUser',
     async role => {
-      await expect(
-        service.login(makeIUser({ role }), makeResponse(), '127.0.0.1', 'TestAgent'),
-      ).rejects.toThrow(
-        new ForbiddenException('Tài khoản quản trị vui lòng đăng nhập tại trang quản trị.'),
-      );
-      expect(authSessionService.login).not.toHaveBeenCalled();
-    },
-  );
-
-  describe('adminLogin', () => {
-    it.each([ERole.SUPER_ADMIN, ERole.HR])('signs %s in', async role => {
       const user = makeIUser({ role });
       const response = makeResponse();
 
+      await service.login(user, response, '127.0.0.1', 'TestAgent');
       await service.adminLogin(user, response, '127.0.0.1', 'TestAgent');
 
-      expect(authSessionService.login).toHaveBeenCalledWith(
+      expect(authSessionService.login).toHaveBeenNthCalledWith(
+        1,
         user,
         response,
         '127.0.0.1',
         'TestAgent',
       );
-    });
-
-    it('refuses a candidate and issues no tokens', async () => {
-      const user = makeIUser({ role: ERole.NORMAL_USER });
-
-      await expect(
-        service.adminLogin(user, makeResponse(), '127.0.0.1', 'TestAgent'),
-      ).rejects.toThrow(ForbiddenException);
-      expect(authSessionService.login).not.toHaveBeenCalled();
-    });
-  });
+      expect(authSessionService.login).toHaveBeenNthCalledWith(
+        2,
+        user,
+        response,
+        '127.0.0.1',
+        'TestAgent',
+      );
+    },
+  );
 });
