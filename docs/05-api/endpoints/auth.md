@@ -15,8 +15,8 @@ Tài khoản chưa xác thực trong 15 phút bị xóa tự động ([users](..
 
 | Route | Auth | Mô tả |
 |---|---|---|
-| `POST /api/v1/auth/login` | Công khai, xác thực bằng email và mật khẩu | Đăng nhập bằng email và mật khẩu. Trả access token, đặt cookie refresh token. `SUPER ADMIN` và `HR` nhận `403`, phải dùng `/auth/admin/login` |
-| `POST /api/v1/auth/admin/login` | Công khai, xác thực bằng email và mật khẩu; chỉ `SUPER ADMIN`, `HR` | Đăng nhập trang quản trị. Vai trò khác nhận `403` |
+| `POST /api/v1/auth/login` | Công khai, xác thực bằng email và mật khẩu | Đăng nhập bằng email và mật khẩu. Trả access token, đặt cookie refresh token. Tài khoản `SUPER ADMIN`/`HR` nhận cùng `401` như sai mật khẩu |
+| `POST /api/v1/auth/admin/login` | Công khai, xác thực bằng email và mật khẩu; chỉ `SUPER ADMIN`, `HR` | Đăng nhập trang quản trị. Vai trò khác nhận cùng `401` như sai mật khẩu |
 | `POST /api/v1/auth/register` | Công khai | Đăng ký tài khoản `NORMAL USER` và gửi OTP xác thực qua email |
 | `POST /api/v1/auth/verify` | Công khai | Xác thực tài khoản bằng mã OTP |
 | `POST /api/v1/auth/resend-code` | Công khai | Gửi lại mã OTP (chờ 60 giây giữa hai lần) |
@@ -96,11 +96,13 @@ Route auth đều có `ThrottlerGuard`; giới hạn riêng của từng route n
 | Mã | Mô tả |
 |---|---|
 | 201 | Login successful. Same body as /auth/login. |
-| 403 | The account is not an admin or HR account. |
+| 401 | Wrong email or password, or not an admin or HR account (same answer). |
 
-Mật khẩu sai vẫn trả `401`. Vai trò chỉ được kiểm tra sau khi mật khẩu đúng, nên `403` không tính vào bộ đếm đăng nhập sai và không tạo phiên hay cookie.
+Mọi lần đăng nhập email và mật khẩu thất bại, ở cả `POST /auth/login` và `POST /auth/admin/login`, trả cùng `401` "Email hoặc mật khẩu không chính xác": email không tồn tại, sai mật khẩu, tài khoản chỉ đăng ký bằng Google, hoặc đúng mật khẩu nhưng sai cổng (`SUPER ADMIN`/`HR` ở `/auth/login`, ứng viên ở `/auth/admin/login`). Sai cổng được tính vào bộ đếm đăng nhập sai và không làm bộ đếm về 0. Email không tồn tại và tài khoản không có mật khẩu vẫn chạy một lần so bcrypt với hash giả, để thời gian phản hồi giống trường hợp thật. Cổng do route quyết định (`AdminLocalAuthGuard` cho `/auth/admin/login`), không lấy từ body.
 
-Chiều ngược lại cũng áp dụng: `POST /auth/login` và `POST /auth/google/login` trả `403` ("Tài khoản quản trị vui lòng đăng nhập tại trang quản trị.") cho `SUPER ADMIN` và `HR`. Với Google, việc kiểm tra diễn ra trước khi liên kết Google ID hay xóa tài khoản chưa kích hoạt, nên lần thử bị từ chối không thay đổi dữ liệu. Phiên và refresh token đã cấp cho quản trị viên vẫn dùng được.
+Các thông báo trạng thái tài khoản (chưa kích hoạt `400`, bị khóa `401`, đang chờ xóa `403`) chỉ xuất hiện khi đúng mật khẩu và đúng cổng.
+
+`POST /auth/google/login` với tài khoản `SUPER ADMIN`/`HR` trả `401` "Không thể đăng nhập bằng tài khoản Google này.", trước khi liên kết Google ID hay xóa tài khoản chưa kích hoạt, nên lần thử bị từ chối không thay đổi dữ liệu. Phiên và refresh token đã cấp cho quản trị viên vẫn dùng được.
 
 ### `POST /api/v1/auth/register`
 
