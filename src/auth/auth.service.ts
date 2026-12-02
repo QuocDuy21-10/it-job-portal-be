@@ -14,7 +14,7 @@ import { AuthVerificationService } from './services/auth-verification.service';
 import { AuthSessionService } from './services/auth-session.service';
 import { AuthGoogleService } from './services/auth-google.service';
 import { AuthAccountDeletionService } from './services/auth-account-deletion.service';
-import { LoginPortal } from './utils/assert-login-portal.util';
+import { LoginPortal } from './utils/login-portal.util';
 
 @Injectable()
 export class AuthService {

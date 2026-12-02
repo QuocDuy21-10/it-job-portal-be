@@ -3,7 +3,7 @@ import { PassportStrategy } from '@nestjs/passport';
 import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { Request } from 'express';
 import { AuthService } from '../auth.service';
-import { LoginPortal } from '../utils/assert-login-portal.util';
+import { LoginPortal } from '../utils/login-portal.util';
 
 export type LoginPortalRequest = Request & { loginPortal?: LoginPortal };
 

@@ -16,7 +16,7 @@ import { UsersService } from 'src/users/users.service';
 import { SessionsService } from 'src/sessions/sessions.service';
 import { AuthVerificationService } from './auth-verification.service';
 import { assertAuthenticatedAccountState } from '../utils/assert-authenticated-account-state.util';
-import { isAllowedOnPortal, LoginPortal } from '../utils/assert-login-portal.util';
+import { isAllowedOnPortal, LoginPortal } from '../utils/login-portal.util';
 
 const RESET_PASSWORD_TTL_MS = 10 * 60 * 1000; // 10 minutes
 // Per-email lockout on top of the per-IP throttler, so a proxy pool cannot brute-force one account.
