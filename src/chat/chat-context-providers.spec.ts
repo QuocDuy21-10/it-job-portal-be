@@ -1,5 +1,6 @@
 import { JobsService } from 'src/jobs/jobs.service';
 import { MatchingService } from 'src/matching/matching.service';
+import { RagRetrievalService } from 'src/rag/rag-retrieval.service';
 import { ChatContextService } from './chat-context.service';
 import { CompanyContextProvider } from './context-providers/company-context.provider';
 import { CvReviewContextProvider } from './context-providers/cv-review-context.provider';
@@ -65,8 +66,10 @@ describe('Chat context providers', () => {
   });
 
   it('job search provider returns only job search context and stable job IDs', async () => {
+    const jobsService = { findPublicChatJobDetail: jest.fn() };
     const provider = new JobSearchContextProvider(
       chatContextService as unknown as ChatContextService,
+      jobsService as unknown as JobsService,
     );
 
     await expect(provider.build({ user: user as any, message: 'NodeJS jobs' })).resolves.toEqual(
@@ -76,17 +79,95 @@ describe('Chat context providers', () => {
         validJobIds: ['507f1f77bcf86cd799439012'],
       }),
     );
+    expect(jobsService.findPublicChatJobDetail).not.toHaveBeenCalled();
+  });
+
+  it('job search provider adds the job the user is viewing, with its description', async () => {
+    const viewed = {
+      ...job,
+      _id: { toString: () => '507f1f77bcf86cd799439099' },
+      description: '<p>Build APIs</p>',
+    };
+    const jobsService = { findPublicChatJobDetail: jest.fn().mockResolvedValue(viewed) };
+    const provider = new JobSearchContextProvider(
+      chatContextService as unknown as ChatContextService,
+      jobsService as unknown as JobsService,
+    );
+
+    const result = await provider.build({
+      user: user as any,
+      message: 'job này yêu cầu gì?',
+      jobId: '507f1f77bcf86cd799439099',
+      previousUserMessage: 'Tìm việc Go',
+    });
+
+    expect(jobsService.findPublicChatJobDetail).toHaveBeenCalledWith('507f1f77bcf86cd799439099');
+    expect(result.selectedJob).toBe(viewed);
+    expect(result.validJobIds).toContain('507f1f77bcf86cd799439099');
+    expect(chatContextService.buildQueryAwareContext).toHaveBeenCalledWith(
+      'job này yêu cầu gì?',
+      platform,
+      'Tìm việc Go',
+    );
   });
 
   it('company provider includes company context without user matching jobs', async () => {
+    const ragRetrievalService = { searchCompanies: jest.fn() };
     const provider = new CompanyContextProvider(
       chatContextService as unknown as ChatContextService,
+      ragRetrievalService as unknown as RagRetrievalService,
     );
     const result = await provider.build({ user: user as any, message: 'Acme company' });
 
     expect(result.intent).toBe(EChatIntent.COMPANY_INFO);
     expect(result.queryAware.detectedCompanies).toHaveLength(1);
     expect(result.contextJobs).toHaveLength(1);
+    expect(ragRetrievalService.searchCompanies).not.toHaveBeenCalled();
+  });
+
+  it('company provider finds companies by meaning when no name matches', async () => {
+    chatContextService.buildQueryAwareContext.mockResolvedValue({
+      detectedJobs: [],
+      detectedCompanies: [],
+      includeStats: false,
+    });
+    const momo = { _id: 'c2', name: 'MoMo', address: 'HCM', description: 'E-wallet', jobCount: 3 };
+    const ragRetrievalService = { searchCompanies: jest.fn().mockResolvedValue([momo]) };
+    const provider = new CompanyContextProvider(
+      chatContextService as unknown as ChatContextService,
+      ragRetrievalService as unknown as RagRetrievalService,
+    );
+
+    const result = await provider.build({
+      user: user as any,
+      message: 'Công ty nào làm ví điện tử?',
+    });
+
+    expect(ragRetrievalService.searchCompanies).toHaveBeenCalledWith('Công ty nào làm ví điện tử?');
+    expect(result.queryAware.detectedCompanies).toEqual([momo]);
+  });
+
+  it('company provider flags the fallback when semantic company search fails', async () => {
+    chatContextService.buildQueryAwareContext.mockResolvedValue({
+      detectedJobs: [],
+      detectedCompanies: [],
+      includeStats: false,
+    });
+    const ragRetrievalService = {
+      searchCompanies: jest.fn().mockRejectedValue(new Error('timeout')),
+    };
+    const provider = new CompanyContextProvider(
+      chatContextService as unknown as ChatContextService,
+      ragRetrievalService as unknown as RagRetrievalService,
+    );
+
+    const result = await provider.build({
+      user: user as any,
+      message: 'Công ty nào làm ví điện tử?',
+    });
+
+    expect(result.queryAware.detectedCompanies).toEqual([]);
+    expect(result.queryAware.ragFallback).toBe(true);
   });
 
   it('CV review provider reports profile completeness signals', async () => {
@@ -108,7 +189,7 @@ describe('Chat context providers', () => {
 
   it('job matching provider calculates deterministic match when jobId is available', async () => {
     const jobsService = {
-      findPublicChatCardJobsByIds: jest.fn().mockResolvedValue([job]),
+      findPublicChatJobDetail: jest.fn().mockResolvedValue(job),
     };
     const matchingService = {
       calculateMatch: jest.fn().mockResolvedValue({ matchingScore: 80 }),

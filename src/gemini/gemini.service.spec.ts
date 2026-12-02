@@ -157,3 +157,79 @@ describe('GeminiService request limits', () => {
     expect(service.getChatModelName()).toBe('gemini-3.5-flash-lite');
   });
 });
+
+describe('GeminiService embedTexts', () => {
+  const createService = (config: Record<string, string> = {}) => {
+    const service = new GeminiService(
+      {
+        get: jest.fn((key: string) => ({ GEMINI_API_KEY: 'test-key', ...config })[key]),
+      } as unknown as ConfigService,
+      { reserveRequest: jest.fn(), isQuotaDeniedError: jest.fn().mockReturnValue(false) } as any,
+    );
+    const embedContent = jest.fn();
+    (service as any).ai = { models: { embedContent } };
+    return { service, embedContent };
+  };
+  const vector = (value: number) => Array<number>(768).fill(value);
+
+  it('embeds all texts in one request with the task type and 768 dimensions', async () => {
+    const { service, embedContent } = createService();
+    embedContent.mockResolvedValue({
+      embeddings: [{ values: vector(0.1) }, { values: vector(0.2) }],
+    });
+
+    await expect(service.embedTexts(['a', 'b'], 'RETRIEVAL_DOCUMENT')).resolves.toEqual([
+      vector(0.1),
+      vector(0.2),
+    ]);
+    expect(embedContent).toHaveBeenCalledWith({
+      model: 'gemini-embedding-001',
+      contents: ['a', 'b'],
+      config: { taskType: 'RETRIEVAL_DOCUMENT', outputDimensionality: 768 },
+    });
+    expect(service.getEmbeddingModelName()).toBe('gemini-embedding-001');
+  });
+
+  it('uses GEMINI_EMBEDDING_MODEL and a per-request timeout', async () => {
+    const { service, embedContent } = createService({ GEMINI_EMBEDDING_MODEL: 'custom-embed' });
+    embedContent.mockResolvedValue({ embeddings: [{ values: vector(0.3) }] });
+
+    await service.embedTexts(['q'], 'RETRIEVAL_QUERY', { timeoutMs: 3000 });
+
+    expect(embedContent).toHaveBeenCalledWith({
+      model: 'custom-embed',
+      contents: ['q'],
+      config: {
+        taskType: 'RETRIEVAL_QUERY',
+        outputDimensionality: 768,
+        httpOptions: { timeout: 3000 },
+      },
+    });
+    expect(service.getEmbeddingModelName()).toBe('custom-embed');
+  });
+
+  it('returns no vectors without calling Gemini for no texts', async () => {
+    const { service, embedContent } = createService();
+
+    await expect(service.embedTexts([], 'RETRIEVAL_DOCUMENT')).resolves.toEqual([]);
+    expect(embedContent).not.toHaveBeenCalled();
+  });
+
+  it('rejects a response with fewer embeddings than texts', async () => {
+    const { service, embedContent } = createService();
+    embedContent.mockResolvedValue({ embeddings: [{ values: vector(0.1) }] });
+
+    await expect(service.embedTexts(['a', 'b'], 'RETRIEVAL_DOCUMENT')).rejects.toThrow(
+      'Gemini returned 1 embedding(s) for 2 text(s)',
+    );
+  });
+
+  it('rejects an embedding of the wrong size', async () => {
+    const { service, embedContent } = createService();
+    embedContent.mockResolvedValue({ embeddings: [{ values: [0.1] }] });
+
+    await expect(service.embedTexts(['a'], 'RETRIEVAL_DOCUMENT')).rejects.toThrow(
+      'Gemini returned an embedding of size 1, expected 768',
+    );
+  });
+});

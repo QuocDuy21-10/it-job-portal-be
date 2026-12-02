@@ -470,6 +470,8 @@ export class AIService {
         name: value?.name,
         address: value?.address,
         activeJobs: value?.activeJobs,
+        techStack: value?.techStack,
+        benefits: value?.benefits,
       }),
     );
     trimmedPrompt = this.trimCsvLine(trimmedPrompt, '- Top skills:', this.groqMaxTopSkills);

@@ -788,16 +788,17 @@ describe('JobsService', () => {
   });
 
   describe('searchJobs', () => {
+    const CHAT_JOB_SELECT =
+      'name company location locationCode skills level salary formOfWork description';
+
     it('normalizes legacy text locations to exact locationCode filters', async () => {
       mockJobRepository.findLean.mockResolvedValue([]);
 
-      await service.searchJobs(undefined, undefined, 'Ho Chi Minh City');
+      await service.searchJobs({ location: 'Ho Chi Minh City' });
 
       expect(mockJobRepository.findLean).toHaveBeenCalledWith(
-        expect.objectContaining({
-          locationCode: 'ho-chi-minh',
-        }),
-        'name company location locationCode skills level salary',
+        expect.objectContaining({ locationCode: 'ho-chi-minh' }),
+        CHAT_JOB_SELECT,
         { createdAt: -1 },
         10,
       );
@@ -806,7 +807,7 @@ describe('JobsService', () => {
     it('matches a location outside the catalog literally, not as a regex', async () => {
       mockJobRepository.findLean.mockResolvedValue([]);
 
-      await service.searchJobs(undefined, undefined, '(a+)+$');
+      await service.searchJobs({ location: '(a+)+$' });
 
       expect(mockJobRepository.findLean.mock.calls[0][0].location).toEqual({
         $regex: '\\(a\\+\\)\\+\\$',
@@ -821,7 +822,7 @@ describe('JobsService', () => {
         .mockResolvedValue({ normalizedSkills: ['Java'], unmappedSkills: ['Bun'] });
       mockJobRepository.findLean.mockResolvedValue([]);
 
-      await service.searchJobs(['java', 'Bun']);
+      await service.searchJobs({ skills: ['java', 'Bun'] });
       await service.findMatchingJobs(['java', 'Bun']);
 
       for (const [filter] of mockJobRepository.findLean.mock.calls) {
@@ -832,13 +833,29 @@ describe('JobsService', () => {
     it('sorts by salary when asked to rank', async () => {
       mockJobRepository.findLean.mockResolvedValue([]);
 
-      await service.searchJobs(undefined, undefined, undefined, 10, 'salary');
+      await service.searchJobs({}, 10, 'salary');
 
       expect(mockJobRepository.findLean).toHaveBeenCalledWith(
         expect.any(Object),
-        'name company location locationCode skills level salary',
+        CHAT_JOB_SELECT,
         { salary: -1, createdAt: -1 },
         10,
+      );
+    });
+
+    // Levels are stored as EJobLevel values ("Senior"); upper-casing them never matched.
+    it('filters by level as stored, minimum salary and form of work', async () => {
+      mockJobRepository.findLean.mockResolvedValue([]);
+
+      await service.searchJobs({ level: 'Senior', minSalary: 30_000_000, formOfWork: 'Hybrid' });
+
+      expect(mockJobRepository.findLean.mock.calls[0][0]).toEqual(
+        expect.objectContaining({
+          level: 'Senior',
+          salary: { $gte: 30_000_000 },
+          formOfWork: 'Hybrid',
+          isDeleted: false,
+        }),
       );
     });
   });
@@ -858,7 +875,7 @@ describe('JobsService', () => {
         },
       ] as any);
 
-      const stats = await service.getJobSearchStats(['Node.js']);
+      const stats = await service.getJobSearchStats({ skills: ['Node.js'] });
 
       expect(stats).toEqual({
         total: 38,
@@ -888,6 +905,40 @@ describe('JobsService', () => {
         total: 0,
         highestSalary: null,
       });
+    });
+
+    it('keeps the minimum salary when looking for the highest-paid job', async () => {
+      mockJobRepository.countDocuments.mockResolvedValue(3);
+      mockJobRepository.findLean.mockResolvedValue([]);
+
+      await service.getJobSearchStats({ minSalary: 30_000_000 });
+
+      expect(mockJobRepository.countDocuments.mock.calls[0][0].salary).toEqual({
+        $gte: 30_000_000,
+      });
+      expect(mockJobRepository.findLean.mock.calls[0][0].salary).toEqual({
+        $gte: 30_000_000,
+        $gt: 0,
+      });
+    });
+  });
+
+  describe('findPublicChatJobDetail', () => {
+    it('loads one public job with its description and work form', async () => {
+      const job = { _id: 'job-1', name: 'Go Engineer', description: '<p>Build</p>' };
+      mockJobRepository.findPublicChatCardJobsByIds.mockResolvedValue([job] as any);
+
+      await expect(service.findPublicChatJobDetail('job-1')).resolves.toBe(job);
+      expect(mockJobRepository.findPublicChatCardJobsByIds).toHaveBeenCalledWith(
+        ['job-1'],
+        'name company location locationCode skills level salary formOfWork description',
+      );
+    });
+
+    it('returns null when the job is not public', async () => {
+      mockJobRepository.findPublicChatCardJobsByIds.mockResolvedValue([]);
+
+      await expect(service.findPublicChatJobDetail('job-1')).resolves.toBeNull();
     });
   });
 

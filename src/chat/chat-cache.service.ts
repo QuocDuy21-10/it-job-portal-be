@@ -3,6 +3,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Cache } from 'cache-manager';
 import { createHash } from 'crypto';
+import { buildRetrievalQuery } from 'src/rag/rag.util';
 import { IUser } from 'src/users/user.interface';
 import { CHAT_CONTEXT_CACHE_TTL_MS } from './constants/chat.constant';
 import { EChatIntent } from './enums/chat-intent.enum';
@@ -20,9 +21,10 @@ export class ChatCacheService {
     intent: EChatIntent,
     message: string,
     jobId?: string,
+    previousUserMessage?: string,
   ): Promise<IntentAwareChatContext | undefined> {
     return this.cacheManager.get<IntentAwareChatContext>(
-      this.buildContextKey(user, intent, message, jobId),
+      this.buildContextKey(user, intent, message, jobId, previousUserMessage),
     );
   }
 
@@ -32,19 +34,22 @@ export class ChatCacheService {
     message: string,
     context: IntentAwareChatContext,
     jobId?: string,
+    previousUserMessage?: string,
   ): Promise<void> {
     await this.cacheManager.set(
-      this.buildContextKey(user, intent, message, jobId),
+      this.buildContextKey(user, intent, message, jobId, previousUserMessage),
       context,
       this.readPositiveIntConfig('CHAT_CONTEXT_CACHE_TTL_MS', CHAT_CONTEXT_CACHE_TTL_MS),
     );
   }
 
+  // Keyed by the retrieval query, so a short follow-up is cached per message it follows.
   private buildContextKey(
     user: IUser,
     intent: EChatIntent,
     message: string,
     jobId?: string,
+    previousUserMessage?: string,
   ): string {
     return [
       'chat_cache',
@@ -52,7 +57,7 @@ export class ChatCacheService {
       user._id,
       intent,
       jobId || 'none',
-      this.hash(this.normalizeValue(message)),
+      this.hash(this.normalizeValue(buildRetrievalQuery(message, previousUserMessage))),
     ].join(':');
   }
 

@@ -7,6 +7,8 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
+import mongoose from 'mongoose';
+import { ChatCompanyRow, ChatCompanySummary } from './interfaces/chat-company.interface';
 import { CreateCompanyDto } from './dto/create-company.dto';
 import { UpdateCompanyDto } from './dto/update-company.dto';
 import { IUser } from 'src/users/user.interface';
@@ -379,26 +381,52 @@ export class CompaniesService {
     }
   }
 
-  async findByName(
-    name: string,
-    limit: number = 5,
-  ): Promise<
-    Array<{ _id: string; name: string; address: string; description: string; jobCount: number }>
-  > {
+  async findByName(name: string, limit: number = 5): Promise<ChatCompanySummary[]> {
     const escapedName = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-
     const companies = await this.companyRepository.findByNameRegex(escapedName, limit);
-    if (companies.length === 0) return [];
+    return this.toChatCompanies(companies);
+  }
 
-    const companyIds = companies.map(c => c._id);
-    const jobCountMap = await this.companyRepository.getJobCountsForCompanies(companyIds);
+  async findChatCompaniesByIds(ids: string[]): Promise<ChatCompanySummary[]> {
+    const objectIds = ids
+      .filter(id => mongoose.Types.ObjectId.isValid(id))
+      .map(id => new mongoose.Types.ObjectId(id));
 
-    return companies.map(c => ({
-      _id: c._id.toString(),
-      name: c.name,
-      address: c.address,
-      description: c.description?.slice(0, 200) || '',
-      jobCount: jobCountMap.get(c._id.toString()) || 0,
+    if (objectIds.length === 0) {
+      return [];
+    }
+
+    const companies = await this.companyRepository.findChatCompanies(
+      { _id: { $in: objectIds } },
+      objectIds.length,
+    );
+    return this.toChatCompanies(companies);
+  }
+
+  // Full rows (untrimmed description) for the RAG index.
+  async findCompaniesForRagIndex(limit: number): Promise<ChatCompanyRow[]> {
+    return this.companyRepository.findChatCompanies({}, limit);
+  }
+
+  private async toChatCompanies(companies: ChatCompanyRow[]): Promise<ChatCompanySummary[]> {
+    if (companies.length === 0) {
+      return [];
+    }
+
+    const jobCountMap = await this.companyRepository.getJobCountsForCompanies(
+      companies.map(company => company._id),
+    );
+
+    return companies.map(company => ({
+      _id: company._id.toString(),
+      name: company.name,
+      address: company.address,
+      description: company.description?.slice(0, 200) || '',
+      jobCount: jobCountMap.get(company._id.toString()) || 0,
+      industry: company.industry ?? null,
+      numberOfEmployees: company.numberOfEmployees,
+      techStack: company.techStack ?? [],
+      benefits: company.benefits ?? [],
     }));
   }
 

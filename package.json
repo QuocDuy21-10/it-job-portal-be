@@ -41,7 +41,8 @@
     "migrate:session-indexes": "ts-node -r tsconfig-paths/register src/databases/migrations/session-indexes.ts",
     "migrate:crawl-failures": "ts-node -r tsconfig-paths/register src/databases/migrations/crawl-failures.ts",
     "migrate:images-to-r2": "ts-node -r tsconfig-paths/register src/databases/migrations/images-to-r2.ts",
-    "smoke:r2": "ts-node -r tsconfig-paths/register src/scripts/r2-upload-smoke.ts"
+    "smoke:r2": "ts-node -r tsconfig-paths/register src/scripts/r2-upload-smoke.ts",
+    "eval:rag": "ts-node -r tsconfig-paths/register src/scripts/rag-eval.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1180.0",

@@ -371,6 +371,56 @@ describe('ChatService', () => {
   });
 
   describe('sendMessage', () => {
+    it('passes the previous user message to retrieval and to the context cache', async () => {
+      // getPromptHistory sorts newest first and reverses, so supply newest first.
+      setupPromptHistory([
+        { role: 'assistant', content: 'Có 5 việc Data Engineer.' },
+        { role: 'user', content: 'Tìm việc Data Engineer' },
+      ]);
+      mockAIService.generateChat.mockResolvedValue({
+        text: 'Có 2 việc ở Hà Nội.',
+        recommendedJobIds: [],
+        provider: 'groq',
+        metadata: { provider: 'groq', model: 'llama' },
+      });
+
+      await service.sendMessage(user as any, 'còn ở Hà Nội?');
+
+      expect(mockChatCacheService.getContext).toHaveBeenCalledWith(
+        expect.anything(),
+        EChatIntent.JOB_ADVISOR,
+        'còn ở Hà Nội?',
+        undefined,
+        'Tìm việc Data Engineer',
+      );
+      expect(mockChatContextProviderRegistry.build).toHaveBeenCalledWith(
+        EChatIntent.JOB_ADVISOR,
+        expect.objectContaining({
+          message: 'còn ở Hà Nội?',
+          previousUserMessage: 'Tìm việc Data Engineer',
+        }),
+      );
+    });
+
+    it('records rag_fallback when retrieval fell back to keywords', async () => {
+      mockChatContextProviderRegistry.build.mockResolvedValue({
+        ...mockIntentContext,
+        queryAware: { ...mockIntentContext.queryAware, ragFallback: true },
+      });
+      mockAIService.generateChat.mockResolvedValue({
+        text: 'Đây là vài việc backend.',
+        recommendedJobIds: [],
+        provider: 'groq',
+        metadata: { provider: 'groq', model: 'llama' },
+      });
+
+      await service.sendMessage(user as any, 'show backend jobs');
+
+      expect(mockAiUsageService.record).toHaveBeenCalledWith(
+        expect.objectContaining({ guardrailFlags: expect.arrayContaining(['rag_fallback']) }),
+      );
+    });
+
     beforeEach(() => {
       setupActiveSession();
       setupPromptHistory();

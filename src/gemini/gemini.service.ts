@@ -10,6 +10,9 @@ import { IAIChatStreamResult } from 'src/ai/interfaces/ai-chat-stream-result.int
 import { IAIChatUsageMetadata } from 'src/ai/interfaces/ai-chat-usage-metadata.interface';
 
 const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
+const DEFAULT_GEMINI_EMBEDDING_MODEL = 'gemini-embedding-001';
+export const GEMINI_EMBEDDING_DIMENSIONS = 768;
+export type GeminiEmbeddingTaskType = 'RETRIEVAL_DOCUMENT' | 'RETRIEVAL_QUERY';
 
 @Injectable()
 export class GeminiService {
@@ -18,6 +21,7 @@ export class GeminiService {
 
   // Model configuration
   private readonly modelName: string;
+  private readonly embeddingModelName: string;
   private readonly PARSE_MAX_TOKENS = 5000;
   private readonly PARSE_TEMPERATURE = 0.3;
   // private readonly CHAT_TEMPERATURE = 0.4;
@@ -115,6 +119,9 @@ export class GeminiService {
     }
 
     this.modelName = configuredModel || DEFAULT_GEMINI_MODEL;
+    this.embeddingModelName =
+      this.configService.get<string>('GEMINI_EMBEDDING_MODEL')?.trim() ||
+      DEFAULT_GEMINI_EMBEDDING_MODEL;
 
     this.ai = new GoogleGenAI({ apiKey, httpOptions: { timeout: this.REQUEST_TIMEOUT_MS } });
     this.logger.log(`Gemini AI Service initialized with model: ${this.modelName}`);
@@ -250,6 +257,45 @@ ${cvText}`;
 
   getChatModelName(): string {
     return this.modelName;
+  }
+
+  // Embeddings have their own model quota, so they skip GeminiQuotaService (its budget is for generateContent).
+  async embedTexts(
+    texts: string[],
+    taskType: GeminiEmbeddingTaskType,
+    options: { timeoutMs?: number } = {},
+  ): Promise<number[][]> {
+    if (texts.length === 0) {
+      return [];
+    }
+
+    const response = await this.ai.models.embedContent({
+      model: this.embeddingModelName,
+      contents: texts,
+      config: {
+        taskType,
+        outputDimensionality: GEMINI_EMBEDDING_DIMENSIONS,
+        ...(options.timeoutMs ? { httpOptions: { timeout: options.timeoutMs } } : {}),
+      },
+    });
+    const vectors = (response.embeddings ?? []).map(embedding => embedding.values ?? []);
+
+    if (vectors.length !== texts.length) {
+      throw new Error(`Gemini returned ${vectors.length} embedding(s) for ${texts.length} text(s)`);
+    }
+
+    const wrongSize = vectors.find(vector => vector.length !== GEMINI_EMBEDDING_DIMENSIONS);
+    if (wrongSize) {
+      throw new Error(
+        `Gemini returned an embedding of size ${wrongSize.length}, expected ${GEMINI_EMBEDDING_DIMENSIONS}`,
+      );
+    }
+
+    return vectors;
+  }
+
+  getEmbeddingModelName(): string {
+    return this.embeddingModelName;
   }
 
   private getErrorMessage(error: unknown): string {

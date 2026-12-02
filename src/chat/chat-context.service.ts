@@ -12,6 +12,11 @@ import {
   FullChatContext,
 } from './interfaces/chat-context.interface';
 import { SkillsService } from 'src/skills/skills.service';
+import { ChatCompanySummary } from 'src/companies/interfaces/chat-company.interface';
+import { hasJobSearchFilters, JobSearchFilters } from 'src/jobs/job-search-filters';
+import { parseChatQueryFilters } from 'src/rag/chat-query-filters';
+import { RagRetrievalService } from 'src/rag/rag-retrieval.service';
+import { buildRetrievalQuery } from 'src/rag/rag.util';
 
 @Injectable()
 export class ChatContextService {
@@ -23,6 +28,7 @@ export class ChatContextService {
   private readonly CACHE_KEY_PLATFORM = 'chat_platform_ctx';
   private readonly CACHE_KEY_HIRING_COMPANIES = 'chat_hiring_companies';
   private readonly RANKING_KEYWORDS = ['cao nhat', 'highest', 'luong cao'];
+  private readonly SEARCH_RESULT_LIMIT = 10;
 
   // Stats keywords for Vietnamese + English
   private readonly STATS_KEYWORDS = [
@@ -43,6 +49,7 @@ export class ChatContextService {
     private cvProfilesService: CvProfilesService,
     private usersService: UsersService,
     private skillsService: SkillsService,
+    private ragRetrievalService: RagRetrievalService,
   ) {}
 
   async buildFullContext(userId: string, message: string): Promise<FullChatContext> {
@@ -138,6 +145,7 @@ export class ChatContextService {
   async buildQueryAwareContext(
     message: string,
     platform: PlatformContext,
+    previousUserMessage?: string,
   ): Promise<QueryAwareContext> {
     const result: QueryAwareContext = {
       detectedJobs: [],
@@ -151,63 +159,85 @@ export class ChatContextService {
       return {} as Record<string, string>;
     });
 
-    // 1. Detect stats keywords
     result.includeStats = this.STATS_KEYWORDS.some(kw => lowerMessage.includes(kw));
 
-    // 2. Detect skill names from message
-    const detectedSkills = this.detectSkillsInMessage(lowerMessage, platform, aliasMap);
-
-    // 3. Detect company names from message
+    // Hard filters come from this message only; a follow-up's earlier message only shapes the embedding.
+    const filters: JobSearchFilters = {
+      skills: this.detectSkillsInMessage(lowerMessage, platform, aliasMap),
+      ...parseChatQueryFilters(message),
+    };
+    const sortBy = this.isRankingQuery(lowerMessage) ? 'salary' : 'newest';
     const detectedCompanyNames = await this.detectCompaniesInMessage(lowerMessage);
 
-    // Fetch data in parallel
-    const promises: Promise<void>[] = [];
-
-    if (detectedSkills.length > 0) {
-      const sortBy = this.isRankingQuery(lowerMessage) ? 'salary' : 'newest';
-
-      promises.push(
-        Promise.all([
-          this.jobsService.searchJobs(detectedSkills, undefined, undefined, 10, sortBy),
-          this.jobsService.getJobSearchStats(detectedSkills).catch(err => {
-            this.logger.warn('Error fetching job stats for detected skills:', err);
+    const [jobs, stats, companies] = await Promise.all([
+      this.findJobs(buildRetrievalQuery(message, previousUserMessage), filters, sortBy, result),
+      hasJobSearchFilters(filters)
+        ? this.jobsService.getJobSearchStats(filters).catch(err => {
+            this.logger.warn('Error fetching job stats for chat filters:', err);
             return null;
-          }),
-        ])
-          .then(([jobs, stats]) => {
-            result.detectedJobs = jobs;
-            if (stats) {
-              result.jobStats = {
-                skills: detectedSkills,
-                total: stats.total,
-                shown: jobs.length,
-                highestSalary: stats.highestSalary,
-              };
-            }
           })
-          .catch(err => {
-            this.logger.warn('Error fetching jobs for detected skills:', err);
-          }),
-      );
+        : Promise.resolve(null),
+      this.findCompaniesByName(detectedCompanyNames),
+    ]);
+
+    result.detectedJobs = jobs;
+    result.detectedCompanies = companies;
+    if (stats) {
+      result.jobStats = {
+        ...filters,
+        skills: filters.skills ?? [],
+        total: stats.total,
+        shown: jobs.length,
+        highestSalary: stats.highestSalary,
+      };
     }
 
-    if (detectedCompanyNames.length > 0) {
-      for (const name of detectedCompanyNames.slice(0, 3)) {
-        promises.push(
-          this.companiesService
-            .findByName(name, 2)
-            .then(companies => {
-              result.detectedCompanies.push(...companies);
-            })
-            .catch(err => {
-              this.logger.warn(`Error fetching company "${name}":`, err);
-            }),
-        );
-      }
-    }
-
-    await Promise.all(promises);
     return result;
+  }
+
+  private async findJobs(
+    query: string,
+    filters: JobSearchFilters,
+    sortBy: 'newest' | 'salary',
+    result: QueryAwareContext,
+  ): Promise<any[]> {
+    try {
+      return await this.ragRetrievalService.searchJobs({
+        query,
+        filters,
+        sortBy,
+        limit: this.SEARCH_RESULT_LIMIT,
+      });
+    } catch (error) {
+      this.logger.warn(
+        `Semantic job search failed; using keyword search: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+      result.ragFallback = true;
+
+      if (!hasJobSearchFilters(filters)) {
+        return [];
+      }
+
+      return this.jobsService.searchJobs(filters, this.SEARCH_RESULT_LIMIT, sortBy).catch(err => {
+        this.logger.warn('Error fetching jobs for chat filters:', err);
+        return [];
+      });
+    }
+  }
+
+  private async findCompaniesByName(names: string[]): Promise<ChatCompanySummary[]> {
+    const groups = await Promise.all(
+      names.slice(0, 3).map(name =>
+        this.companiesService.findByName(name, 2).catch(err => {
+          this.logger.warn(`Error fetching company "${name}":`, err);
+          return [] as ChatCompanySummary[];
+        }),
+      ),
+    );
+
+    return groups.flat();
   }
 
   private detectSkillsInMessage(

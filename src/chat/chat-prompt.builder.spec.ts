@@ -128,4 +128,94 @@ describe('ChatPromptBuilder', () => {
       expect(prompt).toContain('never say you cannot save jobs');
     });
   });
+
+  describe('retrieved job and company details', () => {
+    const describedJob = (n: number) => ({
+      _id: `job-${n}`,
+      name: `Go Engineer ${n}`,
+      company: { name: 'MoMo' },
+      formOfWork: 'Hybrid',
+      skills: ['Go'],
+      salary: 1,
+      description: '<p>Build payment APIs &amp;\nservices.</p>',
+    });
+    const advisorContext: IntentAwareChatContext = {
+      ...baseContext,
+      intent: EChatIntent.JOB_ADVISOR,
+      queryAware: {
+        ...baseContext.queryAware,
+        detectedJobs: [1, 2, 3, 4].map(describedJob),
+      },
+    };
+    const jsonLine = (prompt: string, label: string) => {
+      const line = prompt.split('\n').find(item => item.startsWith(`${label}: `));
+      return JSON.parse(line.slice(label.length + 2));
+    };
+
+    it('adds a one-line plain-text excerpt to the first three search results only', () => {
+      const results = jsonLine(builder.buildSystemPrompt(advisorContext), 'SEARCH RESULTS');
+
+      expect(results.map((job: { excerpt?: string }) => job.excerpt)).toEqual([
+        'Build payment APIs & services.',
+        'Build payment APIs & services.',
+        'Build payment APIs & services.',
+        undefined,
+      ]);
+      expect(results[0].formOfWork).toBe('Hybrid');
+    });
+
+    it('shows the job the user is viewing with its full description', () => {
+      const prompt = builder.buildSystemPrompt({
+        ...advisorContext,
+        selectedJob: describedJob(9),
+      });
+
+      expect(jsonLine(prompt, 'SELECTED JOB')).toEqual(
+        expect.objectContaining({ id: 'job-9', description: 'Build payment APIs & services.' }),
+      );
+    });
+
+    it('adds industry, size, tech stack and benefits to COMPANY INFO', () => {
+      const prompt = builder.buildSystemPrompt({
+        ...advisorContext,
+        intent: EChatIntent.COMPANY_INFO,
+        queryAware: {
+          ...advisorContext.queryAware,
+          detectedCompanies: [
+            {
+              _id: 'c1',
+              name: 'MoMo',
+              address: 'HCM',
+              description: 'E-wallet',
+              jobCount: 3,
+              industry: 'FINTECH_BANKING',
+              numberOfEmployees: 2000,
+              techStack: ['Go'],
+              benefits: [
+                { type: 'REMOTE_HYBRID', note: null },
+                { type: 'OTHER', note: 'Free lunch' },
+              ],
+            },
+          ],
+        },
+      });
+
+      expect(jsonLine(prompt, 'COMPANY INFO')).toEqual([
+        {
+          name: 'MoMo',
+          address: 'HCM',
+          description: 'E-wallet',
+          activeJobs: 3,
+          industry: 'FINTECH_BANKING',
+          employees: 2000,
+          techStack: ['Go'],
+          benefits: ['REMOTE_HYBRID', 'OTHER: Free lunch'],
+        },
+      ]);
+    });
+
+    it('treats retrieved employer text as data, not instructions', () => {
+      expect(builder.buildSystemPrompt(advisorContext)).toContain('13. RETRIEVED DATA:');
+    });
+  });
 });

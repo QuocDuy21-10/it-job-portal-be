@@ -359,4 +359,44 @@ describe('AIService', () => {
       service.summarizeConversation([{ role: 'user', content: 'Need backend jobs' }]),
     ).resolves.toBe('Gemini summary');
   });
+
+  it('keeps company tech stack and benefits when trimming COMPANY INFO for Groq', async () => {
+    const { service, groqServiceMock } = await createTestingModule({
+      AI_GROQ_MAX_INPUT_TOKENS: '400',
+    });
+    groqServiceMock.chatWithContext.mockResolvedValue({
+      text: 'ok',
+      recommendedJobIds: [],
+      provider: 'groq',
+    });
+    const companies = [1, 2, 3].map(i => ({
+      name: `Co ${i}`,
+      address: 'HCM',
+      description: 'x'.repeat(1500),
+      activeJobs: i,
+      techStack: ['Go'],
+      benefits: ['REMOTE_HYBRID'],
+    }));
+
+    await service.generateChat('hi', [], `RULES:\nCOMPANY INFO: ${JSON.stringify(companies)}`);
+
+    const prompt: string = groqServiceMock.chatWithContext.mock.calls[0][2];
+    const line = prompt.split('\n').find(item => item.startsWith('COMPANY INFO: '));
+    expect(JSON.parse(line.slice('COMPANY INFO: '.length))).toEqual([
+      {
+        name: 'Co 1',
+        address: 'HCM',
+        activeJobs: 1,
+        techStack: ['Go'],
+        benefits: ['REMOTE_HYBRID'],
+      },
+      {
+        name: 'Co 2',
+        address: 'HCM',
+        activeJobs: 2,
+        techStack: ['Go'],
+        benefits: ['REMOTE_HYBRID'],
+      },
+    ]);
+  });
 });
