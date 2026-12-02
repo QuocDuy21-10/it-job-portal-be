@@ -143,7 +143,7 @@ describe('AuthGoogleService', () => {
         usersService.findUserByGoogleId.mockResolvedValue(makeGoogleUser({ role }));
 
         await expect(service.googleLogin('valid-id-token', makeResponse())).rejects.toThrow(
-          new ForbiddenException('Tài khoản quản trị vui lòng đăng nhập tại trang quản trị.'),
+          new UnauthorizedException('Không thể đăng nhập bằng tài khoản Google này.'),
         );
         expect(authSessionService.login).not.toHaveBeenCalled();
       },
@@ -155,7 +155,7 @@ describe('AuthGoogleService', () => {
       usersService.findUserByEmail.mockResolvedValue(makeUser({ isActive: true, role: ERole.HR }));
 
       await expect(service.googleLogin('valid-id-token', makeResponse())).rejects.toThrow(
-        ForbiddenException,
+        new UnauthorizedException('Không thể đăng nhập bằng tài khoản Google này.'),
       );
       expect(usersService.linkGoogleAccount).not.toHaveBeenCalled();
       expect(authSessionService.login).not.toHaveBeenCalled();
@@ -169,7 +169,7 @@ describe('AuthGoogleService', () => {
       );
 
       await expect(service.googleLogin('valid-id-token', makeResponse())).rejects.toThrow(
-        ForbiddenException,
+        new UnauthorizedException('Không thể đăng nhập bằng tài khoản Google này.'),
       );
       expect(usersService.remove).not.toHaveBeenCalled();
       expect(usersService.createGoogleUser).not.toHaveBeenCalled();

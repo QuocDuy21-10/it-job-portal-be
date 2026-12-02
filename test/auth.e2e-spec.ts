@@ -2,6 +2,8 @@ import request from 'supertest';
 import { JwtService } from '@nestjs/jwt';
 import { createTestApp, TestApp } from './utils/test-app';
 import { resetState } from './utils/reset';
+import { User } from 'src/users/schemas/user.schema';
+import { ERole } from 'src/casl/enums/role.enum';
 import { createJobBody, login, PASSWORD, seedWorld, World } from './utils/fixtures';
 
 describe('Auth (e2e)', () => {
@@ -128,32 +130,52 @@ describe('Auth (e2e)', () => {
   });
 
   describe('admin portal login', () => {
-    const adminLogin = (email: string, password = PASSWORD) =>
-      request(t.server).post('/api/v1/auth/admin/login').send({ email, password });
+    const post = (path: string, email: string, password = PASSWORD) =>
+      request(t.server).post(`/api/v1${path}`).send({ email, password });
+    const shape = (res: request.Response) => ({
+      status: res.status,
+      statusCode: res.body.statusCode,
+      message: res.body.message,
+      error: res.body.error,
+    });
+    const noRefreshCookie = (res: request.Response) =>
+      expect([].concat(res.headers['set-cookie'] ?? []).join(';')).not.toMatch(/refresh_token=/);
 
     it.each(['admin', 'hrA'] as const)('issues tokens to %s', async key => {
-      const res = await adminLogin(world.users[key].email).expect(201);
+      const res = await post('/auth/admin/login', world.users[key].email).expect(201);
       expect(res.body.data.access_token).toEqual(expect.any(String));
       expect([].concat(res.headers['set-cookie'] ?? []).join(';')).toMatch(/refresh_token=/);
     });
 
-    it('refuses a candidate with 403 and sets no refresh cookie', async () => {
-      const res = await adminLogin(world.users.c2.email).expect(403);
-      expect(res.body.message).toBe('Tài khoản này không có quyền truy cập trang quản trị.');
-      expect([].concat(res.headers['set-cookie'] ?? []).join(';')).not.toMatch(/refresh_token=/);
-    });
+    it('answers every failure on both portals exactly like a wrong password', async () => {
+      await t.model(User.name).create({
+        name: 'googleOnly',
+        email: 'google-only@e2e.local',
+        password: null,
+        role: ERole.NORMAL_USER,
+        isActive: true,
+        isDeleted: false,
+      });
+      const wrongPassword = shape(
+        await post('/auth/login', world.users.c1.email, 'wrong-password'),
+      );
+      expect(wrongPassword).toMatchObject({
+        status: 401,
+        message: 'Email hoặc mật khẩu không chính xác',
+      });
 
-    it('a wrong password is still 401', async () => {
-      await adminLogin(world.users.admin.email, 'wrong-password').expect(401);
-    });
-
-    it.each(['admin', 'hrA'] as const)('the candidate endpoint refuses %s with 403', async key => {
-      const res = await request(t.server)
-        .post('/api/v1/auth/login')
-        .send({ email: world.users[key].email, password: PASSWORD })
-        .expect(403);
-      expect(res.body.message).toBe('Tài khoản quản trị vui lòng đăng nhập tại trang quản trị.');
-      expect([].concat(res.headers['set-cookie'] ?? []).join(';')).not.toMatch(/refresh_token=/);
+      const failures = [
+        await post('/auth/admin/login', world.users.c2.email), // candidate on the admin portal
+        await post('/auth/login', world.users.admin.email), // admin on the candidate portal
+        await post('/auth/login', world.users.hrA.email), // HR on the candidate portal
+        await post('/auth/admin/login', world.users.admin.email, 'wrong-password'),
+        await post('/auth/login', 'nobody@e2e.local'),
+        await post('/auth/login', 'google-only@e2e.local'),
+      ];
+      for (const res of failures) {
+        expect(shape(res)).toEqual(wrongPassword);
+        noRefreshCookie(res);
+      }
     });
   });
 });

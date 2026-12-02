@@ -16,11 +16,15 @@ import { UsersService } from 'src/users/users.service';
 import { SessionsService } from 'src/sessions/sessions.service';
 import { AuthVerificationService } from './auth-verification.service';
 import { assertAuthenticatedAccountState } from '../utils/assert-authenticated-account-state.util';
+import { isAllowedOnPortal, LoginPortal } from '../utils/login-portal.util';
 
 const RESET_PASSWORD_TTL_MS = 10 * 60 * 1000; // 10 minutes
 // Per-email lockout on top of the per-IP throttler, so a proxy pool cannot brute-force one account.
 const LOGIN_FAILURE_LIMIT = 10;
 const LOGIN_FAILURE_WINDOW_SECONDS = 15 * 60;
+// bcrypt hash (cost 10, like real ones) of a throwaway value: unknown emails and Google-only
+// accounts spend the same time in compare as a wrong password, so timing does not reveal them.
+const DUMMY_PASSWORD_HASH = '$2b$10$mFAzN4DBuES8ZRHPB/BVfeJB39.J2a5j.HGmdjpOTjEto1KnwUyjq';
 
 @Injectable()
 export class AuthCredentialsService {
@@ -39,7 +43,7 @@ export class AuthCredentialsService {
     return bcrypt.hash(password, 10);
   }
 
-  async validateUser(email: string, password: string): Promise<any> {
+  async validateUser(email: string, password: string, portal: LoginPortal): Promise<any> {
     const failureKey = `login:fail:${email.toLowerCase()}`;
     const failures = Number((await this.redisClient.get(failureKey)) ?? 0);
     if (failures >= LOGIN_FAILURE_LIMIT) {
@@ -50,22 +54,19 @@ export class AuthCredentialsService {
     }
 
     const user = await this.usersService.findOneByUserEmail(email);
-    if (user) {
-      if (!user.password) {
-        throw new BadRequestException(
-          'Tài khoản này đăng ký qua Google. Vui lòng đăng nhập bằng Google hoặc thiết lập mật khẩu.',
-        );
-      }
+    const passwordMatches = await this.usersService.isValidPassword(
+      password,
+      user?.password || DUMMY_PASSWORD_HASH,
+    );
 
-      const isValid = await this.usersService.isValidPassword(password, user.password);
-      if (isValid) {
-        assertAuthenticatedAccountState(user);
-        await this.redisClient.del(failureKey);
+    // A wrong portal fails exactly like a wrong password, so neither reveals the account's role.
+    if (user?.password && passwordMatches && isAllowedOnPortal(user.role, portal)) {
+      assertAuthenticatedAccountState(user);
+      await this.redisClient.del(failureKey);
 
-        return {
-          ...user.toObject(),
-        };
-      }
+      return {
+        ...user.toObject(),
+      };
     }
 
     // Unknown emails count too, so the lockout does not reveal which accounts exist.

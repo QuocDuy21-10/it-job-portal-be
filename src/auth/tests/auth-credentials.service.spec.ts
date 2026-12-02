@@ -14,6 +14,7 @@ import {
   AuthTestingModuleContext,
   createAuthTestingModule,
 } from '../testing/create-auth-testing-module';
+import { ERole } from 'src/casl/enums/role.enum';
 import { EAuthProvider } from '../enums/auth-provider.enum';
 
 describe('AuthCredentialsService', () => {
@@ -59,7 +60,11 @@ describe('AuthCredentialsService', () => {
       usersService.findOneByUserEmail.mockResolvedValue(user);
       usersService.isValidPassword.mockResolvedValue(true);
 
-      const result = await service.validateUser('test@example.com', 'correct-password');
+      const result = await service.validateUser(
+        'test@example.com',
+        'correct-password',
+        'candidate',
+      );
 
       expect(result).toBeDefined();
       expect(usersService.findOneByUserEmail).toHaveBeenCalledWith('test@example.com');
@@ -69,7 +74,7 @@ describe('AuthCredentialsService', () => {
     it('should return null when user is not found', async () => {
       usersService.findOneByUserEmail.mockResolvedValue(null);
 
-      const result = await service.validateUser('unknown@example.com', 'any-password');
+      const result = await service.validateUser('unknown@example.com', 'any-password', 'candidate');
 
       expect(result).toBeNull();
     });
@@ -79,44 +84,102 @@ describe('AuthCredentialsService', () => {
       usersService.findOneByUserEmail.mockResolvedValue(user);
       usersService.isValidPassword.mockResolvedValue(false);
 
-      const result = await service.validateUser('test@example.com', 'wrong-password');
+      const result = await service.validateUser('test@example.com', 'wrong-password', 'candidate');
 
       expect(result).toBeNull();
     });
 
-    it('should throw BadRequestException for a Google-only account (no password)', async () => {
+    it('fails a Google-only account like a wrong password, after a dummy compare', async () => {
       usersService.findOneByUserEmail.mockResolvedValue(makeUser({ password: null }));
+      usersService.isValidPassword.mockResolvedValue(true);
 
-      await expect(service.validateUser('test@example.com', 'any-password')).rejects.toThrow(
-        BadRequestException,
+      await expect(
+        service.validateUser('test@example.com', 'any-password', 'candidate'),
+      ).resolves.toBeNull();
+      expect(usersService.isValidPassword).toHaveBeenCalledWith(
+        'any-password',
+        expect.stringMatching(/^\$2[aby]\$10\$/),
       );
+      expect(redisPipeline.incr).toHaveBeenCalledWith('login:fail:test@example.com');
+    });
+
+    it('runs a dummy compare for an unknown email, so timing matches a real check', async () => {
+      usersService.findOneByUserEmail.mockResolvedValue(null);
+      usersService.isValidPassword.mockResolvedValue(false);
+
+      await expect(
+        service.validateUser('ghost@example.com', 'any-password', 'candidate'),
+      ).resolves.toBeNull();
+      expect(usersService.isValidPassword).toHaveBeenCalledWith(
+        'any-password',
+        expect.stringMatching(/^\$2[aby]\$10\$/),
+      );
+    });
+
+    it.each([
+      [ERole.SUPER_ADMIN, 'candidate'],
+      [ERole.HR, 'candidate'],
+      [ERole.NORMAL_USER, 'admin'],
+    ] as const)(
+      'fails %s on the %s portal like a wrong password: counted, counter not reset',
+      async (role, portal) => {
+        redisClient.get.mockResolvedValue('3');
+        usersService.findOneByUserEmail.mockResolvedValue(makeUser({ role }));
+        usersService.isValidPassword.mockResolvedValue(true);
+
+        await expect(
+          service.validateUser('test@example.com', 'correct-password', portal),
+        ).resolves.toBeNull();
+        expect(redisPipeline.incr).toHaveBeenCalledWith('login:fail:test@example.com');
+        expect(redisClient.del).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each([ERole.SUPER_ADMIN, ERole.HR])('lets %s in on the admin portal', async role => {
+      usersService.findOneByUserEmail.mockResolvedValue(makeUser({ role }));
+      usersService.isValidPassword.mockResolvedValue(true);
+
+      await expect(
+        service.validateUser('test@example.com', 'correct-password', 'admin'),
+      ).resolves.toMatchObject({ role });
+    });
+
+    it('does not reveal account state on the wrong portal', async () => {
+      usersService.findOneByUserEmail.mockResolvedValue(
+        makeUser({ role: ERole.HR, isLocked: true }),
+      );
+      usersService.isValidPassword.mockResolvedValue(true);
+
+      await expect(
+        service.validateUser('test@example.com', 'correct-password', 'candidate'),
+      ).resolves.toBeNull();
     });
 
     it('should throw BadRequestException when account is not activated', async () => {
       usersService.findOneByUserEmail.mockResolvedValue(makeUser({ isActive: false }));
       usersService.isValidPassword.mockResolvedValue(true);
 
-      await expect(service.validateUser('test@example.com', 'correct-password')).rejects.toThrow(
-        BadRequestException,
-      );
+      await expect(
+        service.validateUser('test@example.com', 'correct-password', 'candidate'),
+      ).rejects.toThrow(BadRequestException);
     });
 
     it('should throw UnauthorizedException when account is locked', async () => {
       usersService.findOneByUserEmail.mockResolvedValue(makeUser({ isLocked: true }));
       usersService.isValidPassword.mockResolvedValue(true);
 
-      await expect(service.validateUser('test@example.com', 'correct-password')).rejects.toThrow(
-        UnauthorizedException,
-      );
+      await expect(
+        service.validateUser('test@example.com', 'correct-password', 'candidate'),
+      ).rejects.toThrow(UnauthorizedException);
     });
 
     it('should not return a user when the locked-account guard is reached', async () => {
       usersService.findOneByUserEmail.mockResolvedValue(makeUser({ isLocked: true }));
       usersService.isValidPassword.mockResolvedValue(true);
 
-      await expect(service.validateUser('test@example.com', 'correct-password')).rejects.toThrow(
-        UnauthorizedException,
-      );
+      await expect(
+        service.validateUser('test@example.com', 'correct-password', 'candidate'),
+      ).rejects.toThrow(UnauthorizedException);
     });
 
     it('should throw ForbiddenException when account deletion is pending', async () => {
@@ -125,9 +188,9 @@ describe('AuthCredentialsService', () => {
       );
       usersService.isValidPassword.mockResolvedValue(true);
 
-      await expect(service.validateUser('test@example.com', 'correct-password')).rejects.toThrow(
-        ForbiddenException,
-      );
+      await expect(
+        service.validateUser('test@example.com', 'correct-password', 'candidate'),
+      ).rejects.toThrow(ForbiddenException);
     });
   });
 
@@ -136,7 +199,7 @@ describe('AuthCredentialsService', () => {
       redisClient.get.mockResolvedValue('10');
 
       await expect(
-        service.validateUser('Test@Example.com', 'correct-password'),
+        service.validateUser('Test@Example.com', 'correct-password', 'candidate'),
       ).rejects.toMatchObject({ status: 429 });
       expect(redisClient.get).toHaveBeenCalledWith('login:fail:test@example.com');
       expect(usersService.findOneByUserEmail).not.toHaveBeenCalled();
@@ -147,7 +210,9 @@ describe('AuthCredentialsService', () => {
       usersService.findOneByUserEmail.mockResolvedValue(makeUser());
       usersService.isValidPassword.mockResolvedValue(false);
 
-      await expect(service.validateUser('test@example.com', 'wrong')).resolves.toBeNull();
+      await expect(
+        service.validateUser('test@example.com', 'wrong', 'candidate'),
+      ).resolves.toBeNull();
       expect(redisPipeline.incr).toHaveBeenCalledWith('login:fail:test@example.com');
       expect(redisPipeline.expire).toHaveBeenCalledWith('login:fail:test@example.com', 900, 'NX');
       expect(redisPipeline.exec).toHaveBeenCalled();
@@ -157,7 +222,7 @@ describe('AuthCredentialsService', () => {
       redisClient.get.mockResolvedValue(null);
       usersService.findOneByUserEmail.mockResolvedValue(null);
 
-      await expect(service.validateUser('ghost@example.com', 'x')).resolves.toBeNull();
+      await expect(service.validateUser('ghost@example.com', 'x', 'candidate')).resolves.toBeNull();
       expect(redisPipeline.incr).toHaveBeenCalledWith('login:fail:ghost@example.com');
     });
 
@@ -167,7 +232,7 @@ describe('AuthCredentialsService', () => {
       usersService.isValidPassword.mockResolvedValue(true);
 
       await expect(
-        service.validateUser('test@example.com', 'correct-password'),
+        service.validateUser('test@example.com', 'correct-password', 'candidate'),
       ).resolves.toBeDefined();
       expect(redisClient.del).toHaveBeenCalledWith('login:fail:test@example.com');
       expect(redisPipeline.incr).not.toHaveBeenCalled();

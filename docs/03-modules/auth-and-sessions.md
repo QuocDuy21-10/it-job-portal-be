@@ -34,6 +34,7 @@ Xử lý toàn bộ vòng đời danh tính: đăng ký, xác thực OTP, đăng
 
 | Chủ đề | Quy tắc | Nguồn |
 |---|---|---|
+| Đăng nhập thất bại | Mọi lần thất bại ở `/auth/login` và `/auth/admin/login` (email không tồn tại, sai mật khẩu, tài khoản chỉ có Google, sai cổng) trả cùng `401`, cùng nội dung và được tính vào bộ đếm. Email không tồn tại vẫn so bcrypt với hash giả | credentials service, `login-portal.util.ts` |
 | OTP | 6 chữ số ngẫu nhiên bằng `crypto.randomInt`. Lưu HMAC-SHA256 trong Redis `otp:value:<email>` hiệu lực 300 giây | [otp.utils.ts](../../src/auth/utils/otp.utils.ts), verification service |
 | Chống đoán OTP | Tăng `otp:attempts:<email>` (tối đa 5 cho mỗi mã) và `otp:attempts:day:<email>` (tối đa 15 mỗi 24 giờ) trước khi so mã, vượt thì `403`. Chờ 60 giây giữa hai lần gửi (`otp:cooldown:<email>`) | verification service |
 | Access token | Ký bằng `JWT_ACCESS_TOKEN_SECRET`, thời hạn `JWT_ACCESS_EXPIRES_IN`. Trả trong body phản hồi | session service |
@@ -73,6 +74,7 @@ Sequence đăng nhập, làm mới token và xác thực OTP nằm ở `06-workf
 
 | Tình huống | Phản hồi |
 |---|---|
+| Sai email, sai mật khẩu, tài khoản chỉ có Google, sai cổng | `401` "Email hoặc mật khẩu không chính xác" |
 | Chưa kích hoạt khi đăng nhập | `400` "Tài khoản chưa được kích hoạt" |
 | Bị khóa, bị xóa, hoặc vô hiệu | `401` |
 | Đang chờ xóa | `403` |

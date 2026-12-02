@@ -14,7 +14,7 @@ import { AuthService } from './auth.service';
 import { Public } from 'src/utils/decorators/public.decorator';
 import { ResponseMessage } from 'src/utils/decorators/response-message.decorator';
 import { User } from 'src/utils/decorators/user.decorator';
-import { LocalAuthGuard } from './guards/local-auth.guard';
+import { AdminLocalAuthGuard, LocalAuthGuard } from './guards/local-auth.guard';
 import { Request, Response } from 'express';
 import { IUser } from 'src/users/user.interface';
 import { ApiBody, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
@@ -69,12 +69,12 @@ export class AuthController {
   }
 
   @Public()
-  @UseGuards(LocalAuthGuard)
+  @UseGuards(AdminLocalAuthGuard)
   @Throttle({ default: { ttl: 300000, limit: 10 } })
   @ApiOperation({
     summary: 'Admin portal login',
     description:
-      'Login to the admin portal with email and password. Only SUPER ADMIN and HR accounts receive tokens; other roles get 403.',
+      'Login to the admin portal with email and password. Only SUPER ADMIN and HR accounts receive tokens; any other account gets the same 401 as a wrong password.',
   })
   @ApiBody({ type: AuthEmailLoginDto })
   @ApiResponse({
@@ -82,8 +82,8 @@ export class AuthController {
     description: 'Login successful. Same body as /auth/login.',
   })
   @ApiResponse({
-    status: HttpStatus.FORBIDDEN,
-    description: 'The account is not an admin or HR account.',
+    status: HttpStatus.UNAUTHORIZED,
+    description: 'Wrong email or password, or not an admin or HR account (same answer).',
   })
   @Post('/admin/login')
   @ResponseMessage('Đăng nhập thành công')
