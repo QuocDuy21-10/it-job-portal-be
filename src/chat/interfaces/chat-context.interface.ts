@@ -1,3 +1,4 @@
+import { ChatCompanySummary } from 'src/companies/interfaces/chat-company.interface';
 import { JobSalarySummary } from 'src/jobs/job-search-stats.interface';
 import { MatchResultDto } from 'src/matching/dto/match-result.dto';
 import { EChatIntent } from '../enums/chat-intent.enum';
@@ -25,21 +26,21 @@ export interface UserContext {
 
 export interface QueryAwareContext {
   detectedJobs: any[];
-  detectedCompanies: Array<{
-    _id: string;
-    name: string;
-    address: string;
-    description: string;
-    jobCount: number;
-  }>;
+  detectedCompanies: ChatCompanySummary[];
   includeStats: boolean;
-  // Real DB numbers; detectedJobs is only a sample of at most 10 jobs.
+  // Real DB numbers for the filters in the question; detectedJobs holds at most 10 jobs.
   jobStats?: {
     skills: string[];
+    location?: string;
+    level?: string;
+    minSalary?: number;
+    formOfWork?: string;
     total: number;
     shown: number;
     highestSalary: JobSalarySummary | null;
   };
+  // Semantic retrieval failed and the keyword search filled in.
+  ragFallback?: boolean;
 }
 
 export interface FullChatContext {
@@ -73,6 +74,8 @@ export interface IntentAwareChatContext {
   faq?: ChatFaqContext;
   cvReview?: ChatCvReviewContext;
   jobMatching?: ChatJobMatchingContext;
+  // The job the user is viewing (request jobId), with its description.
+  selectedJob?: any;
   contextJobs: any[];
   validJobIds: string[];
 }
